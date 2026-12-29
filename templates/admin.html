@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Админ-панель учителя</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #f4f6f9; color: #333; padding: 20px; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 2px solid #eee; }
+        button { padding: 10px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .btn-pause { background: #ffc107; color: #000; }
+        .btn-reset { background: #17a2b8; color: white; }
+        .btn-clear { background: #dc3545; color: white; }
+        .btn-ban { background: #6c757d; color: white; font-size: 12px; }
+        .btn-kick { background: #dc3545; color: white; font-size: 12px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
+        input[type="text"] { padding: 9px; width: 300px; border: 1px solid #ccc; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎛️ Панель управления уроком</h1>
+        <p>Статус игры: <b id="game-status">...</b></p>
+
+        <div class="controls">
+            <button class="btn-pause" onclick="adminAction('toggle_pause')">⏯ Пауза / Старт</button>
+            <button class="btn-reset" onclick="adminAction('reset_all')">🔄 Обнулить очки</button>
+            <button class="btn-clear" onclick="adminAction('clear_players')">🗑 Удалить всех игроков</button>
+        </div>
+
+        <div class="controls">
+            <input type="text" id="announce-text" placeholder="Сообщение на экраны учеников...">
+            <button style="background: #28a745; color: white;" onclick="sendAnnounce()">Отправить</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>Место</th>
+                    <th>Ученик</th>
+                    <th>Очки</th>
+                    <th>Статус</th>
+                    <th>Управление</th>
+                </tr>
+            </thead>
+            <tbody id="players-table"></tbody>
+        </table>
+    </div>
+
+    <script>
+        async function adminAction(action, target = null, text = '') {
+            await fetch('/api/admin/action', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({action, target, text})
+            });
+            updateAdmin();
+        }
+
+        function sendAnnounce() {
+            const text = document.getElementById('announce-text').value;
+            adminAction('announce', null, text);
+        }
+
+        async function updateAdmin() {
+            const res = await fetch('/api/state');
+            const data = await res.json();
+            
+            document.getElementById('game-status').innerText = 
+                data.game_state.status === 'active' ? '🟢 ИДЁТ ИГРА' : '⏸ НА ПАУЗЕ';
+
+            const tbody = document.getElementById('players-table');
+            tbody.innerHTML = data.leaderboard.map((p, i) => `
+                <tr>
+                    <td><b>#${i+1}</b></td>
+                    <td>${p.name}</td>
+                    <td><b>${p.score}</b></td>
+                    <td>${p.banned ? '<span style="color:red">Заблокирован</span>' : '<span style="color:green">Активен</span>'}</td>
+                    <td>
+                        <button class="btn-ban" onclick="adminAction('ban', '${p.name}')">${p.banned ? 'Разбанить' : 'Заморозить'}</button>
+                        <button class="btn-kick" onclick="adminAction('kick', '${p.name}')">Выгнать</button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        setInterval(updateAdmin, 1000);
+        updateAdmin();
+    </script>
+</body>
+</html>

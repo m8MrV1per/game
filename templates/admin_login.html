@@ -1,7 +1,7 @@
 {% extends "index.html" %}
 {% block nav %}<a href="/">К миру</a>{% endblock %}
 {% block body %}<article><small>{{ "ДЕМОМИР" if config.DEMO else "ОСНОВНОЙ МИР" }}</small><h2>Вход организатора · WORLD 2027</h2>
-<p>Введите пароль, заданный при первом запуске сервера. Для одновременной игры откройте панель в отдельном профиле браузера.</p>
-<form method="post"><input type="hidden" name="csrf" value="{{ session.csrf }}">
+<p>Введите пароль, заданный при первом запуске сервера. Здесь доступны управление миром и пульт ведущего.</p>
+<form method="post" action="/admin/"><input type="hidden" name="csrf" value="{{ session.csrf }}">
 <input type="password" aria-label="Пароль" placeholder="Пароль" name="password" required autocomplete="current-password">
 <button>Войти</button></form>{% if error %}<p>Вход отклонён</p>{% endif %}</article>{% endblock %}

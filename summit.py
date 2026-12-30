@@ -95,10 +95,8 @@ def host_panel():
 def page():
     if request.path=="/display" and not local():
         session.setdefault("tv_id", secrets.token_hex(16))
-    if request.path=="/host" and local() and session.get("admin"):
-        return redirect("/admin/")
-    if request.path=="/host" and not host() and local() and request.args.get("pair")!="1":
-        return redirect("/admin/login")
+    if request.path=="/host":
+        return redirect("/admin/?pair=1" if request.args.get("pair")=="1" else "/admin/")
     session.setdefault("csrf",secrets.token_hex())
     return render_template("summit.html",kind=request.path[1:],manager=host(),flags=FLAGS,colors=COLORS,
             modes=w.MODES,roles=w.ROLES,templates=w.TEMPLATES,cards=CARDS)
@@ -113,7 +111,7 @@ def qr():
         return qr_image("/summit#ticket="+item[0],item[4])
     if request.args.get("host"):
         require(local() and session.get("admin"),403)
-        path="/host?pair=1#"+current_app.extensions.get("pair_code","")
+        path="/admin/?pair=1#"+current_app.extensions.get("pair_code","")
     return qr_image(path,request.args.get("i",0,type=int))
 
 

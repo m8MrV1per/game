@@ -123,11 +123,13 @@ def main():
         with GameServer(host, 5000, app) as server:
             port = server.server_port
             base = f"http://127.0.0.1:{port}"
-            if host == "0.0.0.0":
-                for address in lan_addresses():
-                    print(f"Гости • http://{address}:{port}/summit")
-                    print(f"Телевизор • http://{address}:{port}/display")
+            ips=lan_addresses() if host=="0.0.0.0" else []
+            public=f"http://{ips[0]}:{port}" if ips else base
             print(f"Организатор • {base}/admin/")
+            print(f"Телевизор   • {public}/display")
+            print(f"Участник    • {public}/summit")
+            if host=="0.0.0.0" and not ips:
+                print("Нет адреса домашней сети. Проверьте подключение к Wi-Fi.")
             with app.app_context():
                 tick(startup=True)
             from services.runtime import launch
@@ -135,7 +137,7 @@ def main():
             model_process = launch(app)
             stop, thread = start(app)
             print(
-                f"World Simulation  {base}/   Ctrl+C для остановки",
+                "Ctrl+C для остановки",
                 flush=True,
             )
             if getattr(__import__("sys"),"frozen",False) or os.getenv("WORLD_PORTABLE"):

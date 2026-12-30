@@ -14,7 +14,7 @@ async function post(path,body){
    path==='ticket'?'Проверьте название. Возможно, такая страна уже есть.':
    path==='screen'?'Проверьте код на телевизоре.':
    r.status===403?'Нужен повторный вход.':r.status===400?'Проверьте поля и длину текста.':'Действие недоступно.');
-  if(path==='return'||path==='pair'){location.replace('/'+kind);return}
+  if(path==='return'||path==='pair'){location.replace(path==='pair'?'/admin/':'/summit');return}
   if(path==='claim'){
    const v=await r.json();document.body.dataset.token=v.csrf;
    $('digits').textContent=v.pin;$('personal').hidden=false;
@@ -55,7 +55,7 @@ if(admin){
   }
  };
 }
-if($('pairing')&&location.hash){const code=location.hash.slice(1);history.replaceState(null,'','/host');post('pair',{code})}
+if($('pairing')&&location.hash){const code=location.hash.slice(1);history.replaceState(null,'','/admin/');post('pair',{code})}
 if($('issue')){
  $('issue').onclick=()=>post('ticket',{name:$('ticketName').value,i:source});
  $('hideQR').onclick=()=>post('ticket',{hide:true});

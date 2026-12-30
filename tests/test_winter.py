@@ -252,3 +252,23 @@ def test_world_lock_released(tmp_path):
             lock_world(two)
     with path.open("a+b") as three:
         lock_world(three)
+
+
+def test_three_entry_points(app):
+    pc=new(app)
+    assert b'name="password"' in pc.get("/admin/").data
+    assert pc.post("/admin/",data={"password":"test"}).location=="/admin/"
+    with pc.session_transaction() as s:
+        pc.environ_base["HTTP_X_CSRF"]=s["csrf"]
+    command(pc,"pair")
+    phone=new(app)
+    phone.environ_base["REMOTE_ADDR"]="192.168.1.23"
+    assert b'id="pairing"' in phone.get("/admin/?pair=1").data
+    assert phone.post("/winter/pair",json={"code":app.extensions["pair_code"]}).status_code==200
+    assert b'id="enable"' in phone.get("/admin/").data
+    assert phone.get("/admin/?tab=world").status_code==403
+    assert phone.get("/admin/state").status_code==403
+    assert phone.post("/admin/",data={"password":"test"}).status_code==403
+    assert phone.get("/host").location=="/admin/"
+    command(pc,"revoke")
+    assert phone.get("/admin/").status_code==403

@@ -37,7 +37,7 @@
 <section><h2>Телевизор и полночь</h2><select id="screen"><option value="auto">Автоматически</option><option value="event">Событие</option><option value="news">Новости</option><option value="people">Достижения</option><option value="qr">Подключение</option></select>
 <p id="greet"></p><label>Смещение от UTC в минутах <input type="number" id="offset"></label><button id="zone">Установить для 01.01.2027</button>
 <button data-do="test">Репетиция · 10 секунд</button><button id="midnight">Настоящая полночь</button></section>
-{% elif kind=="host" %}<section id="pairing">Откройте QR-код из локальной панели ведущего.</section>
+{% elif kind=="host" %}<section id="pairing">Для доступа с телефона отсканируйте личный QR через «Подключить телефон ведущего» на компьютере организатора.</section>
 {% elif kind=="summit" %}
 <section id="join" hidden><small>ПЕРВЫЙ ВХОД</small><h2>Дождитесь своего QR на телевизоре</h2><p>Когда ведущий назовёт вашу страну, отсканируйте её QR камерой телефона.</p>
 <form id="back"><h2>Уже играли?</h2><input id="pin" inputmode="numeric" type="password" maxlength="8" pattern="[0-9]{8}" placeholder="8 цифр" required><button>Вернуться по коду</button></form>

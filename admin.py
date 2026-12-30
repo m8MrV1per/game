@@ -23,6 +23,12 @@ admin = Blueprint("admin", __name__, url_prefix="/admin")
 @admin.before_request
 def protect():
     if request.remote_addr not in ("127.0.0.1", "::1"):
+        if request.endpoint=="admin.panel" and request.method=="GET" and not request.args.get("tab"):
+            from summit import host, host_panel
+            if request.args.get("pair")=="1" or not host():
+                session.setdefault("csrf",secrets.token_hex())
+                return render_template("summit.html",kind="host",manager=False), (200 if request.args.get("pair")=="1" else 403)
+            return host_panel()
         abort(403)
     if request.method == "POST":
         token = request.headers.get("X-CSRF") or request.form.get("csrf", "")
@@ -32,10 +38,11 @@ def protect():
             abort(403)
     if request.endpoint != "admin.login" and not session.get("admin"):
         if request.endpoint == "admin.panel":
-            return redirect("/admin/login")
+            return login()
         abort(403)
 
 
+@admin.post("/")
 @admin.route("/login", methods=["GET", "POST"])
 def login():
     session.setdefault("csrf", secrets.token_hex())

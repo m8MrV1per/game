@@ -60,6 +60,9 @@ def login():
 
 @admin.get("/")
 def panel():
+    if request.args.get("tab") != "world":
+        from summit import host_panel
+        return host_panel()
     from services.control import SCENARIOS, EVENTS, SPEEDS
     return render_template("admin.html", presets=SCENARIOS, effects=EVENTS, speeds=SPEEDS)
 

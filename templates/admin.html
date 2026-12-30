@@ -1,5 +1,5 @@
 {% extends "index.html" %}
-{% block nav %}<a href="/host">✦ WORLD 2027 · Ведущий</a><a href="/display" target="_blank">Телевизор ↗</a><small>{{ "ДЕМО · ВРЕМЕННАЯ ПАРТИЯ" if config.DEMO else "ОСНОВНАЯ ПАРТИЯ" }}</small><form action="/admin/logout" method="post"><input id="csrf" type="hidden" name="csrf" value="{{ session.csrf }}"><button>Выйти к карте</button></form>{% endblock %}
+{% block nav %}{% include "organizer.html" %}{% endblock %}
 {% block body %}
 <div class="control"><div><small id="status">Синхронизация…</small><h1 id="clock">Часы мира</h1><span id="engine">Движок</span></div><label>Скорость <select id="pace">{% for n in speeds %}<option value="{{n}}">×{{n}}</option>{% endfor %}</select></label><span id="duration"></span><button id="pause" disabled>Управление временем</button></div>
 <p role="status" id="error"></p>

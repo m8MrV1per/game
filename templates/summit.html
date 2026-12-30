@@ -4,9 +4,9 @@
 <body data-kind="{{kind}}" data-token="{{session.csrf}}" data-host="{{1 if manager else 0}}">
 <canvas id="sky"></canvas>
 <header><b>✧ WORLD <i>2027</i></b><span id="clock"></span><button id="fx">Снег ✓</button><button id="audio">Звук выкл.</button></header>
-<main><div id="alert" role="status"></div>
+<main>{% if kind=="host" and session.admin and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="alert" role="status"></div>
 {% if kind=="host" and manager %}
-<div class="bar"><button id="enable">Включить саммит</button><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button><a href="/display" target="_blank">ТВ ↗</a><a href="/summit" target="_blank">Гости ↗</a></div>
+<div class="bar"><button id="enable">Включить саммит</button><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button>{% if not session.admin %}<a href="/display" target="_blank">ТВ ↗</a>{% endif %}</div>
 <section><h2>Пульт ведущего</h2><div id="overview"></div>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>

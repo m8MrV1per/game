@@ -63,10 +63,17 @@ def addresses():
     return ["http://"+ip+":"+port for ip in ips]
 
 
+def host_panel():
+    return render_template("summit.html",kind="host",manager=True,flags=FLAGS,colors=COLORS,
+            modes=w.MODES,roles=w.ROLES,templates=w.TEMPLATES,cards=CARDS)
+
+
 @summit.get("/display")
 @summit.get("/summit")
 @summit.get("/host")
 def page():
+    if request.path=="/host" and local() and session.get("admin"):
+        return redirect("/admin/")
     if request.path=="/host" and not host() and local() and request.args.get("pair")!="1":
         return redirect("/admin/login")
     session.setdefault("csrf",secrets.token_hex())

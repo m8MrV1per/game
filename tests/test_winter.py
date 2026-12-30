@@ -112,3 +112,13 @@ def test_parallel_guests(app):
     views = [c.get("/winter/state?view=summit").json for c in guests]
     assert len({v["me"]["id"] for v in views}) == 8
     assert all(len(v["people"]) == 8 for v in views)
+
+
+def test_organizer_tabs(app):
+    c = new(app, True)
+    assert b'id="enable"' in c.get("/admin/").data
+    assert b'id="menu"' in c.get("/admin/?tab=world").data
+    assert c.get("/host").location == "/admin/"
+    assert c.get("/admin/", environ_overrides={"REMOTE_ADDR":"192.168.1.2"}).status_code == 403
+    assert c.post("/admin/logout").status_code == 302
+    assert c.get("/winter/state?view=host").status_code == 403

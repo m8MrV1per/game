@@ -7,9 +7,9 @@ from threading import Thread
 from time import monotonic
 
 from flask import abort, redirect, request, session
-from werkzeug.serving import make_server
 
-from app import create_app
+
+from app import create_app, GameServer
 from core.game_engine import start, tick
 from database import db, transaction
 from models import GameWorld, Player, State
@@ -132,6 +132,8 @@ def scenario(path):
         ):
             abort(403)
         app.extensions["demo_activity"] = monotonic()
+        if app.config.get("REHEARSAL") and request.path in ("/","/summit"):
+            return redirect("/display")
         if request.path in ("/","/summit") and "player_id" not in session and not session.get("admin"):
             identify(8)
 
@@ -166,28 +168,33 @@ def main():
         password_file = Path(app.instance_path) / "admin.hash"
         if password_file.is_file():
             app.config["ADMIN_HASH"] = password_file.read_text(encoding="ascii").strip()
-            print("Администрирование демомира • http://127.0.0.1:5050/admin/")
+
         if __import__("os").getenv("WORLD_REHEARSAL")=="1":
             from services import winter as w
             from werkzeug.security import generate_password_hash
             app.config["REHEARSAL"]=True
+            app.config["GUESTS"]=10 if __import__("os").getenv("WORLD_CAST")=="10" else 6
             pin=secrets.token_hex(4)
             app.config["ADMIN_HASH"]=generate_password_hash(pin)
             print("Временный пароль ведущего для репетиции:",pin,flush=True)
             with app.app_context(), transaction():
                 d=w.fresh()
-                d.update(enabled=True,last=w.now())
-                for country in State.query.order_by(State.id).limit(8):
+                d.update(enabled=True,last=w.now(),target=w.now()+540,interval=1)
+                for country in State.query.order_by(State.id).limit(app.config["GUESTS"]):
                     w.enroll(d,country)
-                w.start(d,dict(w.TEMPLATES[0],minutes=5))
-                for k in list(d["people"])[1:8]:
+                w.start(d,dict(w.TEMPLATES[30],minutes=1))
+                for k in list(d["people"])[:3]:
                     d["event"]["votes"][k]=int(k)%2
                 w.save(d)
-            if getattr(__import__("sys"),"frozen",False):
-                import webbrowser
-                from threading import Timer
-                Timer(1.2,lambda:webbrowser.open("http://127.0.0.1:5050/summit")).start()
-        with make_server("127.0.0.1", 5050, app, threaded=True) as server:
+        with GameServer("127.0.0.1",5050,app) as server:
+            base=f"http://127.0.0.1:{server.server_port}"
+            print("Организатор • "+base+"/admin/    Телевизор • "+base+"/display",flush=True)
+            if app.config.get("REHEARSAL"):
+                print("Репетиция • "+str(app.config["GUESTS"])+" виртуальных стран • "+base+"/display",flush=True)
+                if getattr(__import__("sys"),"frozen",False) or __import__("os").getenv("WORLD_PORTABLE"):
+                    import webbrowser
+                    from threading import Timer
+                    Timer(1.2,lambda:webbrowser.open(base+"/display")).start()
             stop, thread = start(app)
             app.extensions["demo_shutdown"] = server.shutdown
             app.extensions["demo_activity"] = monotonic()
@@ -200,7 +207,7 @@ def main():
 
             Thread(target=expire, daemon=True).start()
             print(
-                "Демоверсия · http://127.0.0.1:5050/ · Ctrl+C для остановки", flush=True
+                f"Демоверсия · {base}/ · Ctrl+C для остановки", flush=True
             )
             try:
                 server.serve_forever()

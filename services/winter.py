@@ -61,6 +61,18 @@ TEMPLATES.extend(dict(title="В кругу друзей · "+str(i+1),body=t,opt
                  for i,t in enumerate(TASKS))
 
 
+for title,body,left,right,category in [
+    ("Семейный архив","Как сохранить историю семьи?","Записать голоса","Собрать фотоальбом","Семья"),
+    ("Мост поколений","Кто сегодня кого учит?","Младшие объясняют мем","Старшие показывают игру детства","Семья"),
+    ("Первая традиция","Что стоит повторить через год?","Общее фото","Письмо в будущее","Семья"),
+    ("Общий свет","Один жетон можно оставить своей столице или передать на общую иллюминацию. Вклад добавит 3% настроения.","Оставить жетон","Зажечь общий свет","Выбор"),
+    ("Доверие","Если хотя бы половина проголосовавших доверится соседям, общая шкала получит 10%.","Довериться","Подождать","Выбор"),
+    ("Свободное место","В поезде одно место. Кому его отдать?","Тому, кто ждал дольше","Тому, кому дальше ехать","Выбор"),
+    ("Зимняя почта","Отправить виртуальный подарок случайному соседу? За каждый подарок сосед получит единицу товаров.","Пропустить","Отправить","Выбор"),
+    ("Бюджет площади","Как поделить общий бюджет на украшения?","Всем поровну","Сначала маленьким столицам","Выбор")]:
+    TEMPLATES.append(dict(title=title,body=body,options=[left,right],category=category))
+
+
 def now():
     return current_app.config["CLOCK"]()/1000000
 
@@ -110,7 +122,11 @@ def reward(d,k,kind,amount=1):
     if not p["done"] and kind in ("mission",*MISSIONS) and kind in ("mission",p["mission"]):
         p["done"]=True
         p["stars"]+=3
-    d["spirit"]=min(100,d["spirit"]+amount*2)
+    illuminate(d,amount*2)
+
+
+def illuminate(d,points):
+    d["spirit"]=min(100,d["spirit"]+points)
     for level,title in PERKS.items():
         if d["spirit"]>=level and level not in d["unlocked"]:
             d["unlocked"].append(level)
@@ -136,6 +152,33 @@ def finish(d):
     if not e:
         return
     counts=[list(e["votes"].values()).count(i) for i in range(len(e["options"]))]
+    if e["category"]=="Выбор" and sum(counts):
+        extra=0
+        if e["title"]=="Общий свет":
+            extra=3*counts[1]
+            for k,choice in e["votes"].items():
+                if choice==0:
+                    state=db.session.get(State,int(k))
+                    if state:
+                        state.goods+=1
+        elif e["title"]=="Доверие" and counts[0]*2>=sum(counts):
+            extra=10
+        elif e["title"]=="Зимняя почта":
+            for k,choice in e["votes"].items():
+                others=[v for v in d["people"] if v!=k]
+                if choice and others:
+                    dest=db.session.get(State,int(random.choice(others)))
+                    if dest:
+                        dest.goods+=1
+        if extra:
+            illuminate(d,extra)
+            say(d,"Совместное решение • настроение +"+str(extra)+"%")
+    if d.get("auto", True) and not current_app.config.get("REHEARSAL"):
+        responses=sum(counts)+len(e["approved"])
+        if not responses:
+            d["remaining"]=max(d["remaining"],(d["interval"]+10)*60)
+        elif responses>=max(2,len(d["people"])*.8):
+            d["remaining"]=max(60,min(d["remaining"],max(1,d["interval"]-5)*60))
     if counts and max(counts):
         winner=", ".join(v for i,v in enumerate(e["options"]) if counts[i]==max(counts))
         say(d,e["title"]+" • Лидирует "+winner)
@@ -168,7 +211,7 @@ def midnight(d,t):
 
 def running(d,t):
     return (d["enabled"] and d["mode"] in (0,3,4) and
-            (d["midnight"] or t<d["target"]-300) and not (d["show"] and t<d["show"]+35))
+            (d["midnight"] or t<d["target"]-(15 if current_app.config.get("REHEARSAL") else 600)) and not (d["show"] and t<d["show"]+35))
 
 
 def sync(d,world,t):
@@ -185,19 +228,42 @@ def heartbeat(world,startup=False):
         for s in State.query.filter(State.region.is_not(None)):
             enroll(d,s)
     elapsed=0 if startup else max(0,t-d["last"])
+    rehearsal=current_app.config.get("REHEARSAL")
+    if d.get("quietUntil",0)>0 and t>=d["quietUntil"]:
+        d.update(mode=0,quietUntil=0)
+        elapsed=0
+        d["last"]=t
+    if rehearsal and t>=d["target"]+60 and d["mode"]!=5:
+        finish(d)
+        d["mode"]=5
     if not d["midnight"] and t>=d["target"] and d["mode"]!=5:
         midnight(d,t)
     if running(d,t) and not startup:
-        d["remaining"]-=elapsed
+        if d.get("auto",True):
+            d["remaining"]-=elapsed
         if d["event"]:
+            event=d["event"]
+            if rehearsal and event["options"]:
+                for i,k in enumerate(d["people"]):
+                    if event["left"]<56-i*5 and k not in event["votes"]:
+                        event["votes"][k]=(i+event["id"])%len(event["options"])
+                        reward(d,k,"vote")
             d["event"]["left"]-=elapsed
             if d["event"]["left"]<=0:
                 finish(d)
-        if not d["event"] and d["remaining"]<=0:
-            item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[d["sequence"]%20],minutes=5)
-            start(d,item)
+        if d.get("auto",True) and not d["event"] and d["remaining"]<=0 and not d["midnight"]:
+            order=[30,33,31,34,5,36,32,35,15,37,0,19]
+            if not rehearsal and len(d["people"])<2:
+                d["remaining"]=120
+            elif not rehearsal and d["target"]-t<900:
+                d["remaining"]=600
+            else:
+                item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=5)
+                if rehearsal:
+                    item=dict(item,minutes=1)
+                start(d,item)
     sync(d,world,t)
-    if startup or elapsed>=1 or d["midnight"]!=row.data["midnight"] or len(d["people"])!=len(row.data["people"]):
+    if startup or d["mode"]!=row.data["mode"] or elapsed>=1 or d["midnight"]!=row.data["midnight"] or len(d["people"])!=len(row.data["people"]):
         d["last"]=t
         save(d)
 
@@ -211,7 +277,10 @@ def awards(d):
         scores[4]+=p["acts"].get(MISSIONS[5],0)
         scores[6]+=int(p["done"])
         scores[7]+=1
-        i=max(available or range(8),key=lambda j:scores[j])
+        if not available:
+            result[k]=("Посол зимних традиций" if len(result)==8 else "Хранитель общего огня" if len(result)==9 else "Посол доброй воли · "+p["name"])
+            continue
+        i=max(available,key=lambda j:scores[j])
         available.discard(i)
         result[k]=TITLES[i] if scores[i] else "Посол доброй воли · "+p["name"]
     return result

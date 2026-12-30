@@ -2,7 +2,7 @@
 <title>WORLD 2027 · Новогодний саммит</title>
 <link rel="stylesheet" href="/static/winter.css">
 <body data-kind="{{kind}}" data-token="{{session.csrf}}" data-host="{{1 if manager else 0}}">
-<canvas id="sky"></canvas>
+{% if kind=="display" %}<canvas id="village"></canvas><div id="welcome" hidden></div>{% endif %}<canvas id="sky"></canvas>
 <header><b>✧ WORLD <i>2027</i></b><span id="clock"></span><button id="fx">Снег ✓</button><button id="audio">Звук выкл.</button></header>
 <main>{% if kind=="host" and session.admin and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="alert" role="status"></div>
 {% if kind=="host" and manager %}
@@ -13,6 +13,8 @@
 <p id="ticketBox" role="status"></p><input id="ticketName" maxlength="24" placeholder="Название страны"><button id="issue">Показать QR на ТВ</button><button id="hideQR">Убрать QR</button>
 <p>Попросите сканировать только названного гостя. QR исчезнет после входа или через две минуты. Следующий билет заменяет предыдущий.</p>
 <div id="replacement" hidden><small>СООБЩИТЕ КОД ЛИЧНО</small><h2 id="newPin"></h2><button id="closePin">Скрыть код</button></div></section>{% endif %}
+<section><small>ПРОВЕРКА ПЕРЕД СТАРТОМ</small><h2 id="guestCount"></h2><p id="ready"></p><div id="presence"></div>
+<div class="bar"><button id="autoMode">Автоведущий</button><button data-quiet="15">Тишина 15 мин</button><button data-quiet="30">30 мин</button><button data-quiet="60">60 мин</button><button data-quiet="-1">До отмены</button></div><p id="quietText"></p></section>
 <section><h2>Пульт ведущего</h2><div id="overview"></div>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>
@@ -42,8 +44,12 @@
 <p>Забыли код? Попросите ведущего выдать новый для вашей страны.</p></section>
 <section id="personal" hidden><small>ВАШ ЛИЧНЫЙ КОД ДЛЯ ПОВТОРНОГО ВХОДА</small><h1 id="digits"></h1><p>Запишите код или сделайте снимок экрана. После закрытия он исчезнет.</p><button id="saved">Я сохранил код</button></section>
 <section id="guest" hidden><div id="identity"></div><button id="teach">Как играть?</button><p id="lesson"></p><div id="mission"></div>
+<details id="letter"><summary>Капсула времени · по желанию</summary><p>Пожелание с названием страны увидят все в финале и в газете. До финала его можно изменить или удалить.</p>
+<textarea id="wish" maxlength="220" placeholder="Что пожелаем друг другу на следующий год?"></textarea>
+<button id="share">Сохранить для публикации</button><button id="erase">Удалить</button><p id="wishState"></p></details>
 <div id="gift" hidden><p id="recipient"></p><select id="card">{% for c in cards %}<option>{{c}}</option>{% endfor %}</select><input id="note" placeholder="Поздравление" maxlength="120"><label>Товары <input id="goods" type="number" value="0" min="0" max="10"></label><button id="send">Подарить</button></div></section>
 {% endif %}
 <div id="stage"></div><div id="info"></div>
+<section id="paperTools" hidden><button id="printPaper">Газета · печать / PDF</button><button id="saveLetters">Скачать капсулу времени</button></section>
 <footer><a href="/">К карте мира</a> <button id="export" hidden>Скачать итоги</button></footer></main>
-<div id="final" hidden></div><script src="/static/winter.js"></script></body></html>
+<article id="paper"></article>{% if kind=="display" %}<script src="/static/three.min.js"></script><script src="/static/village.js"></script>{% endif %}<div id="final" hidden></div><script src="/static/winter.js"></script></body></html>

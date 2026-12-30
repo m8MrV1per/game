@@ -106,18 +106,69 @@ def test_parallel_guests(app):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     command(new(app, True), "enable", True)
-    pins = [enter(app,n).pin for n in range(8)]
-    ready = Barrier(8)
+    pins = [enter(app,n).pin for n in range(10)]
+    ready = Barrier(10)
     def connect(n):
         ready.wait(timeout=10)
         c=new(app)
         assert c.post("/winter/return",json=dict(pin=pins[n])).status_code==200
         return c
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        guests = list(pool.map(connect, range(8)))
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        guests = list(pool.map(connect, range(10)))
     views = [c.get("/winter/state?view=summit").json for c in guests]
-    assert len({v["me"]["id"] for v in views}) == 8
-    assert all(len(v["people"]) == 8 for v in views)
+    assert len({v["me"]["id"] for v in views}) == 10
+    assert all(len(v["people"]) == 10 for v in views)
+
+
+    h=new(app,True)
+    assert h.get("/winter/state?view=host").json["online"]
+    assert h.post("/winter/claim",json={"code":"guest"}).status_code==403
+    command(h,"santa","active")
+    assert len(set(w.read()["pairs"].values()))==10
+    command(h,"mode",5)
+    assert len(set(w.awards(w.read()).values()))==10
+
+
+def test_quiet_capsule_and_private_vote(app,clock):
+    h=new(app,True)
+    command(h,"enable",True)
+    c=enter(app,1)
+    enter(app,2)
+    command(h,"start",33,minutes=2)
+    assert c.post("/winter/play",json={"action":"wish","message":"Next winter"}).status_code==200
+    assert c.post("/winter/play",json=dict(action="vote",id=1,option=1)).status_code==200
+    view=h.get("/winter/state?view=display").json
+    assert view["event"]["counts"]==[] and "capsule" not in view
+    command(h,"quiet",15)
+    clock[0]+=901000000
+    tick()
+    assert w.read()["mode"]==0 and w.read()["event"]["left"]==120
+    command(h,"end",1)
+    assert w.read()["spirit"]==5
+    command(h,"auto",False)
+    clock[0]+=2500000000
+    tick()
+    assert w.read()["event"] is None
+    command(h,"mode",5)
+    assert c.get("/winter/state").json["capsule"][0]["text"]=="Next winter"
+
+
+def test_rehearsal_final(app,clock):
+    app.config["REHEARSAL"]=True
+    h=new(app,True)
+    command(h,"enable",True)
+    for n in range(6):
+        enter(app,n)
+    def setup(world):
+        d=w.read()
+        d.update(target=w.now()+540,interval=1,remaining=1)
+        w.save(d)
+    tick(setup)
+    for i in range(121):
+        clock[0]+=5000000
+        tick()
+    d=w.read()
+    assert len(d["people"])==6 and d["midnight"] and d["mode"]==5 and len(d["history"])>=7
 
 
 def test_organizer_tabs(app):

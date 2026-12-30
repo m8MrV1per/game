@@ -37,10 +37,10 @@ class GameServer(ThreadedWSGIServer):
 
 def create_app(settings=None):
     import sys
-    if getattr(sys,"frozen",False):
+    if getattr(sys,"frozen",False) or os.getenv("WORLD_PORTABLE"):
         home=Path(os.environ["LOCALAPPDATA"])/"WorldSimulation"/"instance"
         home.mkdir(parents=True,exist_ok=True)
-        app=Flask(__name__,root_path=sys._MEIPASS,instance_path=str(home))
+        app=Flask(__name__,root_path=getattr(sys,"_MEIPASS",str(Path(__file__).parent)),instance_path=str(home))
     else:
         app = Flask(__name__)
     app.register_blueprint(summit)
@@ -94,7 +94,7 @@ def lock_world(file):
 def main():
     import sys
     home=(Path(os.environ["LOCALAPPDATA"])/"WorldSimulation"/"instance"
-          if getattr(sys,"frozen",False) else Path(__file__).resolve().parent/"instance")
+          if getattr(sys,"frozen",False) or os.getenv("WORLD_PORTABLE") else Path(__file__).resolve().parent/"instance")
     home.mkdir(parents=True,exist_ok=True)
     with (home/"world.lock").open("a+b") as guard:
         try:
@@ -138,7 +138,7 @@ def main():
                 f"World Simulation  {base}/   Ctrl+C для остановки",
                 flush=True,
             )
-            if getattr(__import__("sys"),"frozen",False):
+            if getattr(__import__("sys"),"frozen",False) or os.getenv("WORLD_PORTABLE"):
                 import webbrowser
                 webbrowser.open(base + ("/admin/" if host=="0.0.0.0" else "/"))
             try:

@@ -13,3 +13,26 @@
 #digits,#newPin{font-variant-numeric:tabular-nums;letter-spacing:.08em;color:#ffe4a3;overflow-wrap:anywhere}
 #personal,#replacement{border:1px solid #efc979;padding:1rem;border-radius:18px}
 #ticketBox{color:#efc979}
+#village{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.84}
+body[data-kind=display] header,body[data-kind=display] main{position:relative;z-index:1}
+body[data-kind=display] header{background:#07152de6}
+body[data-kind=display] #stage{background:linear-gradient(180deg,#07152dfa,#091831be);border-radius:20px;padding:12px 22px}
+body[data-kind=display] #stage:empty{display:none}
+body[data-kind=display] main:has(#info[hidden]){padding-right:16px}
+body[data-kind=display] #info[hidden]{display:none}
+#info>.tile{background:#0b1c34eb}
+#welcome{position:fixed;z-index:4;bottom:8%;left:10%;width:80%;background:#08142def;border:1px solid #deb86c;text-align:center;padding:1.6rem;border-radius:22px;animation:arrival .8s ease-out}
+#welcome h1{font-size:clamp(2rem,5vw,5rem);margin:.3em}
+@keyframes arrival{from{transform:translateY(25px);opacity:0}}
+.chip{display:inline-block;padding:6px 12px;border:1px solid #86bfb459;border-radius:50px;margin:3px;color:#bceae0}
+#presence{margin:12px 0}
+#paper{display:none}
+@media print{
+ body>*:not(#paper){display:none!important}
+ body,#paper{background:white!important;color:#141822!important;margin:0}
+ #paper{display:block;font:13pt/1.35 Georgia,serif}
+ #paper h1{font:bold 40pt Georgia;letter-spacing:4px;text-align:center;border-block:3px double #111;color:#111}
+ #paper h2,#paper small{color:#324669;break-after:avoid}
+ #paper p{break-inside:avoid}
+}
+@media(prefers-reduced-motion:reduce){#welcome{animation:none}}

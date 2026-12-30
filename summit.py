@@ -153,9 +153,16 @@ def state():
         require(host(),403)
     if not d["enabled"] and not admin:
         return dict(enabled=False)
+    stamp=time.monotonic()
+    seen=current_app.extensions.setdefault("winter_seen",{})
+    if role=="display" and tv_allowed():
+        seen["tv"]=stamp
+        if request.args.get("sound")=="1":
+            seen["sound"]=stamp
     data={k:d[k] for k in ("enabled","mode","spirit","target","test","show","greeting",
          "announcement","screen","midnight","santa","unlocked","sequence")}
     data.update(now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
+    data.update(quietUntil=d.get("quietUntil",0),rehearsal=bool(current_app.config.get("REHEARSAL")))
     data["people"]={k:{f:p[f] for f in ("name","flag","color","stars","badges")} for k,p in d["people"].items()}
     if role=="display" or admin:
         if role=="display" and not tv_allowed() and session.get("tv_id"):
@@ -166,15 +173,18 @@ def state():
     def public(e):
         if not e:
             return None
-        return dict(title=e["title"],body=e["body"],id=e["id"],options=e["options"],left=e["left"],
+        hidden=e["category"] in ("Выбор","Семья") and e["status"]=="Идёт"
+        return dict(hidden=hidden,title=e["title"],body=e["body"],id=e["id"],options=e["options"],left=e["left"],
                     category=e["category"],status=e["status"],approved=len(e["approved"]),
-                    counts=[list(e["votes"].values()).count(i) for i in range(len(e["options"]))])
+                    counts=[] if hidden else [list(e["votes"].values()).count(i) for i in range(len(e["options"]))])
     data.update(event=public(d["event"]),last=public(d["history"][0]) if d["history"] else None)
     if role=="summit":
         s=country()
         k=str(s.id) if s else ""
         p=d["people"].get(k)
         if p:
+            seen[k]=stamp
+            data["wish"]=d.get("capsule",{}).get(k,"")
             dest=d["pairs"].get(k)
             data["me"]=dict(p,id=k,recipient=d["people"][dest]["name"] if dest else None,
                             sent=k in d["gifts"],vote=d["event"]["votes"].get(k) if d["event"] else None)
@@ -182,9 +192,12 @@ def state():
         data["gifts"]=[dict(sender=d["people"][k]["name"],recipient=d["people"][d["pairs"][k]]["name"],**v)
                        for k,v in d["gifts"].items()]
     if d["mode"]==5:
+        data["capsule"]=[dict(name=d["people"][k]["name"],text=msg) for k,msg in d.get("capsule",{}).items() if k in d["people"]]
         data.update(awards=w.awards(d),missions=[p["name"]+" · "+p["mission"] for p in d["people"].values() if p["done"]],
                     news=d["news"],history=[public(e) for e in d["history"]])
     if admin:
+        data.update(auto=d.get("auto",True),online=[k for k in d["people"] if stamp-seen.get(k,-100)<15],
+                    tvReady=stamp-seen.get("tv",-100)<8,soundReady=stamp-seen.get("sound",-100)<4)
         data["confirmed"]=d["event"]["approved"] if d["event"] else []
         data.update(people=d["people"],queue=d["queue"],offset=d["offset"],role=d["role"],
                     interval=d["interval"],remaining=d["remaining"],giftCount=len(d["gifts"]),
@@ -213,6 +226,12 @@ def create_guest(body):
         db.session.add(s)
         db.session.flush()
         w.enroll(d,s,body["flag"],body["color"])
+        if d["santa"]=="active":
+            # Pair two late arrivals without changing anyone else's recipient.
+            late=[k for k in d["people"] if k not in d["pairs"]]
+            if len(late)==2:
+                d["pairs"][late[0]]=late[1]
+                d["pairs"][late[1]]=late[0]
         w.say(d,"Добро пожаловать • "+name)
         w.save(d)
         result.append((user.id,pin))
@@ -233,7 +252,17 @@ def play():
     def command(world):
         d=w.read()
         s=country()
-        require(s and w.running(d,w.now()))
+        require(s and d["enabled"])
+        if b.get("action")=="wish":
+            k=str(s.id)
+            require(k in d["people"] and d["mode"]!=5)
+            if b.get("message")=="":
+                d.setdefault("capsule",{}).pop(k,None)
+            else:
+                d.setdefault("capsule",{})[k]=text(b.get("message"),220)
+            w.save(d)
+            return
+        require(w.running(d,w.now()))
         k=str(s.id)
         p=w.enroll(d,s)
         if b.get("action")=="gift":
@@ -310,15 +339,24 @@ def manage():
         if a=="enable":
             require(type(v)==bool and v!=d["enabled"])
             if v:
+                if d.get("mode")==5:
+                    d["mode"]=0
                 d["prior"]=world.paused
                 d["last"]=t
-                for s in State.query.filter(State.region.is_not(None)).limit(8 if current_app.config.get("REHEARSAL") else None):
+                for s in State.query.filter(State.region.is_not(None)).limit(current_app.config.get("GUESTS",6) if current_app.config.get("REHEARSAL") else None):
                     w.enroll(d,s)
                 w.say(d,"Делегации собираются на саммит")
             d["enabled"]=v
         elif not d["enabled"]:
             abort(409)
+        elif a=="auto":
+            require(type(v)==bool,400)
+            d["auto"]=v
+        elif a=="quiet":
+            require(v in (15,30,60,-1) and d["mode"]!=5)
+            d.update(mode=2,quietUntil=t+60*v if v>0 else -1)
         elif a=="mode":
+            d["quietUntil"]=0
             d["mode"]=number(v,0,5)
             if v==5:
                 w.finish(d)

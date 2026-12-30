@@ -7,6 +7,12 @@
 <main>{% if kind=="host" and session.admin and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="alert" role="status"></div>
 {% if kind=="host" and manager %}
 <div class="bar"><button id="enable">Включить саммит</button><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button>{% if not session.admin %}<a href="/display" target="_blank">ТВ ↗</a>{% endif %}</div>
+{% if not config.DEMO %}<section><small>РЕГИСТРАЦИЯ · ПО ОДНОМУ ГОСТЮ</small>
+<h2>Приглашение на телевизоре</h2>
+<details><summary>Подключить отдельный телевизор по Wi-Fi</summary><p>На телевизоре откройте /display по адресу из окна сервера. Введите здесь 6 знаков с его экрана. Для HDMI этот шаг не нужен.</p><input id="tvCode" maxlength="6" placeholder="Код экрана"><button id="linkTV">Подключить экран</button></details>
+<p id="ticketBox" role="status"></p><input id="ticketName" maxlength="24" placeholder="Название страны"><button id="issue">Показать QR на ТВ</button><button id="hideQR">Убрать QR</button>
+<p>Попросите сканировать только названного гостя. QR исчезнет после входа или через две минуты. Следующий билет заменяет предыдущий.</p>
+<div id="replacement" hidden><small>СООБЩИТЕ КОД ЛИЧНО</small><h2 id="newPin"></h2><button id="closePin">Скрыть код</button></div></section>{% endif %}
 <section><h2>Пульт ведущего</h2><div id="overview"></div>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>
@@ -19,7 +25,7 @@
 <label>Длительность, мин <input id="minutes" type="number" value="5" min="1" max="90"></label>
 <button id="start">Запустить</button><button id="queue">В очередь</button><button data-do="next">Следующее</button>
 <div id="lineup"></div><label>Интервал, мин <input id="interval" type="number" value="25"></label><button id="setInterval">Применить</button></section>
-<section><h2>Делегации и секретные миссии</h2>{% if not config.DEMO %}<details><summary>Личный QR-билет для гостя</summary><p>Покажите только нужному гостю. Действует 2 минуты, один раз. Новый билет заменяет предыдущий.</p><input id="ticketName" maxlength="24" placeholder="Название новой страны"><button id="issue">Выдать билет</button></details><div id="ticketBox" role="status"></div>{% endif %}<div id="members"></div></section>
+<section><h2>Делегации и секретные миссии</h2><div id="members"></div></section>
 <section><h2>Тайный Санта</h2><p id="santa"></p>
 <button data-santa="active">Распределить после сбора гостей</button><button data-santa="closed">Закрыть приём</button><button data-santa="revealed">Раскрыть подарки</button></section>
 <section><h2>АРГО · соведущий</h2><select id="role">{% for r in roles %}<option value="{{loop.index0}}">{{r}}</option>{% endfor %}</select>
@@ -31,10 +37,10 @@
 <button data-do="test">Репетиция · 10 секунд</button><button id="midnight">Настоящая полночь</button></section>
 {% elif kind=="host" %}<section id="pairing">Откройте QR-код из локальной панели ведущего.</section>
 {% elif kind=="summit" %}
-<section id="join" hidden><small>ПЕРВЫЙ ШАГ</small><h1>Выберите страну</h1><p>Коснитесь названия для быстрого входа или придумайте своё. Уже играли? Попросите у организатора личный QR для возврата.</p><div id="fast"></div>
-<input id="name" placeholder="Название · 3–24 символа" maxlength="24"><select id="flag">{% for f in flags %}<option>{{f}}</option>{% endfor %}</select>
-<select id="color">{% for c in colors %}<option value="{{c}}">{{["Золото","Бирюза","Роза","Сирень","Лёд","Лайм"][loop.index0]}}</option>{% endfor %}</select>
-<button id="enter">Войти на саммит</button><p>Название, награды и итоги голосований видны в комнате. Не используйте личные данные.</p></section>
+<section id="join" hidden><small>ПЕРВЫЙ ВХОД</small><h2>Дождитесь своего QR на телевизоре</h2><p>Когда ведущий назовёт вашу страну, отсканируйте её QR камерой телефона.</p>
+<form id="back"><h2>Уже играли?</h2><input id="pin" inputmode="numeric" type="password" maxlength="8" pattern="[0-9]{8}" placeholder="8 цифр" required><button>Вернуться по коду</button></form>
+<p>Забыли код? Попросите ведущего выдать новый для вашей страны.</p></section>
+<section id="personal" hidden><small>ВАШ ЛИЧНЫЙ КОД ДЛЯ ПОВТОРНОГО ВХОДА</small><h1 id="digits"></h1><p>Запишите код или сделайте снимок экрана. После закрытия он исчезнет.</p><button id="saved">Я сохранил код</button></section>
 <section id="guest" hidden><div id="identity"></div><button id="teach">Как играть?</button><p id="lesson"></p><div id="mission"></div>
 <div id="gift" hidden><p id="recipient"></p><select id="card">{% for c in cards %}<option>{{c}}</option>{% endfor %}</select><input id="note" placeholder="Поздравление" maxlength="120"><label>Товары <input id="goods" type="number" value="0" min="0" max="10"></label><button id="send">Подарить</button></div></section>
 {% endif %}

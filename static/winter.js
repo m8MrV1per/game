@@ -8,19 +8,23 @@ async function post(path,body){
  busy=true;
  try{
   const r=await fetch('/winter/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':document.body.dataset.token},body:JSON.stringify(body)});
-  if(path==='ticket'||path==='claim'){
-   if(!r.ok)throw Error(path==='claim'?'Билет недоступен. Откройте в свободном браузере или попросите новый QR.':'Проверьте название, доступ и состояние саммита.');
-   if(path==='ticket'){
-    const box=$('ticketBox'),img=el('img'),url=URL.createObjectURL(await r.blob());
-    img.src=url;img.alt='Личный QR для входа';img.width=240;
-    box.replaceChildren(el('p',(body.id?data.people[body.id].name:body.name)+' · личный вход на 2 минуты'),img);
-    box.scrollIntoView({block:'center'});
-    setTimeout(()=>{URL.revokeObjectURL(url);if(box.contains(img))box.replaceChildren()},120000);
-    return true;
-   }
+  if(!r.ok)throw Error(r.status===429?'Слишком много попыток. Подождите минуту.':
+   path==='return'?'Код не подошёл. Попросите ведущего выдать новый.':
+   path==='claim'?'Билет уже закрыт или вы вошли. Попросите новый QR, если нужно.':
+   path==='ticket'?'Проверьте название. Возможно, такая страна уже есть.':
+   path==='screen'?'Проверьте код на телевизоре.':
+   r.status===403?'Нужен повторный вход.':r.status===400?'Проверьте поля и длину текста.':'Действие недоступно.');
+  if(path==='return'||path==='pair'){location.replace('/'+kind);return}
+  if(path==='claim'){
+   const v=await r.json();document.body.dataset.token=v.csrf;
+   $('digits').textContent=v.pin;$('personal').hidden=false;
   }
-  if(!r.ok)throw Error(r.status===403?'Нужен повторный вход.':r.status===400?'Проверьте поля и длину текста.':'Действие недоступно. Проверьте режим, очередь и участников.');
-  if(path==='claim'||path==='join'||path==='pair'){location.replace('/'+kind);return}
+  if(path==='ticket'&&!body.hide){$('ticketName').value='';$('ticketName').blur()}
+  if(path==='screen'){alertUser('Экран подключён');$('tvCode').value=''}
+  if(path==='reset-pin'){
+   $('newPin').textContent=data.people[body.id].name+' · '+(await r.json()).pin;
+   $('replacement').hidden=false;$('replacement').scrollIntoView({block:'center'});
+  }
   last='';await refresh();return true;
  }catch(e){alertUser(e.message)}finally{busy=false}
 }
@@ -50,12 +54,18 @@ if(admin){
  };
 }
 if($('pairing')&&location.hash){const code=location.hash.slice(1);history.replaceState(null,'','/host');post('pair',{code})}
-if($('issue'))$('issue').onclick=()=>post('ticket',{name:$('ticketName').value,i:source});
+if($('issue')){
+ $('issue').onclick=()=>post('ticket',{name:$('ticketName').value,i:source});
+ $('hideQR').onclick=()=>post('ticket',{hide:true});
+ $('linkTV').onclick=()=>post('screen',{pin:$('tvCode').value.trim()});
+ $('closePin').onclick=()=>{$('newPin').textContent='';$('replacement').hidden=true};
+}
 if(kind==='summit'){
  if(location.hash.startsWith('#ticket=')){
   const code=location.hash.slice(8);history.replaceState(null,'','/summit');post('claim',{code});
  }
- $('enter').onclick=()=>post('join',{name:$('name').value,flag:$('flag').value,color:$('color').value});
+ $('back').onsubmit=e=>{e.preventDefault();post('return',{pin:$('pin').value})};
+ $('saved').onclick=()=>{$('digits').textContent='';$('personal').hidden=true};
  $('send').onclick=()=>post('play',{action:'gift',message:$('note').value,card:$('card').value,goods:+$('goods').value});
  $('teach').onclick=()=>{
   const steps=['1 / 3 · Возьмите флаг и представьте страну за столом.','2 / 3 · Голосуйте одним касанием. В заданиях за столом телефон не нужен, ведущий отметит участие.','3 / 3 · Собирайте звёзды вместе, отправьте открытку Тайного Санты и возвращайтесь к беседе.'];
@@ -63,6 +73,14 @@ if(kind==='summit'){
  };
 }
 function hostUI(d){
+ if($('issue')){
+  $('issue').disabled=!d.enabled;$('hideQR').disabled=!d.invite;
+  $('ticketBox').textContent=d.invite?'На ТВ · '+d.invite.name+' · ждём сканирования':d.enabled?'В игре · '+Object.keys(d.people).length+' · выберите следующую страну':'Включите саммит для регистрации';
+  if(!$('ticketName').value&&document.activeElement!==$('ticketName')){
+   const names=['Северия','Вьюгоград','Искрия','Звездолесье','Ледяния','Мандариния','Снежное','Лукоморье','Златогорье','Морозия'];
+   $('ticketName').value=names.find(n=>n!==d.invite?.name&&!Object.values(d.people).some(p=>p.name===n))||'';
+  }
+ }
  $('enable').textContent=d.enabled?'Отключить сезон':'Включить саммит';
  $('overview').textContent=d.modeName+' · '+Object.keys(d.people).length+' стран · '+(d.event?.title||'Следующее через '+Math.ceil(d.remaining/60)+' мин');
  $('stopEvent').disabled=!d.event;
@@ -76,7 +94,7 @@ function hostUI(d){
   if(d.event&&!d.event.options.length&&!d.confirmed.includes(k))r.append(button('Задание ✓',()=>act('approve',k,{id:d.event.id})));
   if(!p.done)r.append(button('Миссия ✓',()=>act('mission',k)));
   if(!p.badges.includes('Звезда ведущего'))r.append(button('+2 ★',()=>act('award',k)));
-   if($('ticketBox'))r.append(button('QR возврата',()=>{if(confirm('Вернуть доступ к стране «'+p.name+'»? Покажите QR только её владельцу.'))post('ticket',{id:k,i:source})}));
+   if($('ticketBox'))r.append(button('Новый код',()=>{if(confirm('Заменить код страны «'+p.name+'»? Старый код перестанет работать.'))post('reset-pin',{id:k})}));
    return r;
   }));
 }
@@ -92,14 +110,6 @@ function paint(d,slide){
  const p=d.me;
  if(kind==='summit'){
    $('join').hidden=!!p;$('guest').hidden=!p;
-   if(!p){
-    const used=new Set(Object.values(d.people).map(x=>x.name.toLowerCase()));
-    const names=['Северия','Вьюгоград','Искрия','Звездолесье','Ледяния','Мандариния','Снежное','Лукоморье','Златогорье','Морозия'];
-    $('fast').replaceChildren(...names.flatMap((name,i)=>{
-     const flag=$('flag').options[i%$('flag').length].value,color=$('color').options[i%$('color').length].value;
-     return used.has(name.toLowerCase())?[]:[button(flag+' '+name,()=>post('join',{name,flag,color}))];
-    }));
-   }
    if(p){
     $('identity').textContent=p.flag+' '+p.name+' · '+p.stars+' ★';$('identity').style.color=p.color;
     $('mission').textContent='Личная миссия · '+p.mission+(p.done?' ✓':'');
@@ -109,6 +119,13 @@ function paint(d,slide){
  }
  document.body.classList.toggle('important',tv&&d.mode===4&&!!d.event);
  const stage=$('stage'),info=$('info');stage.replaceChildren();info.replaceChildren();
+ if(tv&&d.invite){
+  const img=el('img');img.id='tvInvite';img.alt='Одноразовый вход';img.src='/winter/qr?invite='+d.invite.key;
+  stage.append(el('small','ПЕРВЫЙ ВХОД · ОДИН ГОСТЬ'),el('h1',d.invite.name),img,el('p','Сканирует только приглашённый гость. Сохраните код на телефоне.'));
+  info.hidden=true;return;
+ }
+ info.hidden=false;
+ if(tv&&d.tvPin)stage.append(el('p','Код подключения экрана для ведущего · '+d.tvPin));
  const meter=el('progress');meter.max=100;meter.value=d.spirit;
  stage.append(el('small',d.modeName+'  /  Настроение '+d.spirit+'%'),meter);
  if(d.enabled&&!d.midnight&&d.target-d.now<=300)stage.append(el('h1','До полуночи меньше пяти минут. Встречаем Новый год вместе!'));
@@ -145,14 +162,14 @@ function paint(d,slide){
   for(const n of d.news.slice(0,d.mode===5?300:5))box.append(el('p',n.text));
   if(d.last)box.append(el('p',d.last.title+' · '+d.last.options.map((o,i)=>o+' '+d.last.counts[i]).join(' / ')));
  }
- if(view==='qr')box.append(el('h1','Присоединяйтесь!'),el('p','Наведите камеру телефона на QR-код. Придумайте название страны и выберите флаг.'));
+ if(view==='qr')box.append(el('h1','Повторный вход'),el('p','Введите личный код на телефоне. Для первого входа дождитесь приглашения.'));
  if(d.gifts)for(const g of d.gifts)box.append(el('section',g.card+' · '+g.sender+' → '+g.recipient+' · '+g.message+' · Товары '+g.goods));
  info.append(box);
  if(tv||admin){
   const link=el('div','','tile'),img=el('img'),url=el('p');
-  const select=el('select');d.urls.forEach((v,i)=>select.append(new Option(v,i)));select.value=source;
+  const select=el('select');d.urls.forEach((v,i)=>select.append(new Option(v,i)));if(source>=d.urls.length)source=0;select.value=source;
   select.onchange=()=>{source=+select.value;img.src='/winter/qr?i='+source;url.textContent=d.urls[source]+'/summit'};
-  select.onchange();link.append(el('small','Вход гостей'),img,url);
+  select.onchange();link.append(el('small','Повторный вход · по коду'),img,url);
   if(d.urls.length>1)link.append(select);
   if(d.urls[0].includes('127.0.0.1'))link.append(el('p','Только этот компьютер. Для телефонов запустите LAN.'));
   info.append(link);

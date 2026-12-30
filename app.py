@@ -6,7 +6,7 @@ from datetime import timedelta
 
 from flask import Flask
 from werkzeug.security import generate_password_hash
-from werkzeug.serving import make_server
+from werkzeug.serving import ThreadedWSGIServer
 
 from admin import admin
 from config import Config
@@ -16,7 +16,23 @@ from migrations import migrate
 from players import players
 from realtime import init_realtime
 from routes import routes
-from summit import summit
+from summit import summit, lan_addresses
+
+
+class GameServer(ThreadedWSGIServer):
+    allow_reuse_address = False
+
+    def server_bind(self):
+        import errno
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            super().server_bind()
+        except OSError as exc:
+            if exc.errno not in (errno.EADDRINUSE, errno.EACCES):
+                raise
+            self.server_address = (self.server_address[0], 0)
+            super().server_bind()
 
 
 def create_app(settings=None):
@@ -65,28 +81,27 @@ def create_app(settings=None):
     return app
 
 
-def main():
-    # Bind before opening the database so a second launcher cannot start a second loop.
-    with socket.socket() as guard:
-        if os.name == "nt":
-            guard.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        try:
-            guard.bind(("127.0.0.1", 15051))
-        except OSError as exc:
-            import errno
+def lock_world(file):
+    if os.name == "nt":
+        import msvcrt
+        file.seek(0)
+        msvcrt.locking(file.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        import fcntl
+        fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
-            if (
-                exc.errno != errno.EADDRINUSE
-                and getattr(exc, "winerror", None) != 10048
-            ):
-                raise
-            print("Порт 15051 занят. Второй запуск отменён.")
-            print("Если World Simulation уже работает, откройте http://127.0.0.1:5000/")
-            print(
-                "Для обновления нажмите Ctrl+C в первом окне сервера и снова запустите игру."
-            )
+
+def main():
+    import sys
+    home=(Path(os.environ["LOCALAPPDATA"])/"WorldSimulation"/"instance"
+          if getattr(sys,"frozen",False) else Path(__file__).resolve().parent/"instance")
+    home.mkdir(parents=True,exist_ok=True)
+    with (home/"world.lock").open("a+b") as guard:
+        try:
+            lock_world(guard)
+        except (PermissionError, BlockingIOError):
+            print("Этот мир уже запущен. Адрес игры указан в первом окне сервера.")
             return 1
-        guard.listen(1)
         app = create_app()
         path = Path(app.instance_path) / "admin.hash"
         if not app.config["ADMIN_HASH"]:
@@ -105,13 +120,14 @@ def main():
                     print("Пароли должны совпадать и содержать от 12 символов")
             app.config["ADMIN_HASH"] = path.read_text(encoding="ascii").strip()
         host = "0.0.0.0" if os.getenv("WORLD_LAN") == "1" else "127.0.0.1"
-        if host == "0.0.0.0":
-            print("Игрокам в той же локальной сети откройте один из адресов")
-            for address in socket.gethostbyname_ex(socket.gethostname())[2]:
-                if not address.startswith("127."):
-                    print(f"  http://{address}:5000/")
-        print("Администрирование • http://127.0.0.1:5000/admin/")
-        with make_server(host, 5000, app, threaded=True) as server:
+        with GameServer(host, 5000, app) as server:
+            port = server.server_port
+            base = f"http://127.0.0.1:{port}"
+            if host == "0.0.0.0":
+                for address in lan_addresses():
+                    print(f"Гости • http://{address}:{port}/summit")
+                    print(f"Телевизор • http://{address}:{port}/display")
+            print(f"Организатор • {base}/admin/")
             with app.app_context():
                 tick(startup=True)
             from services.runtime import launch
@@ -119,12 +135,12 @@ def main():
             model_process = launch(app)
             stop, thread = start(app)
             print(
-                "World Simulation  http://127.0.0.1:5000/   Ctrl+C для остановки",
+                f"World Simulation  {base}/   Ctrl+C для остановки",
                 flush=True,
             )
             if getattr(__import__("sys"),"frozen",False):
                 import webbrowser
-                webbrowser.open("http://127.0.0.1:5000/admin/" if host=="0.0.0.0" else "http://127.0.0.1:5000/")
+                webbrowser.open(base + ("/admin/" if host=="0.0.0.0" else "/"))
             try:
                 server.serve_forever()
             finally:

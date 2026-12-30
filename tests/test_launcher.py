@@ -1,12 +1,11 @@
-import errno
 from unittest.mock import patch
 
 from app import main
 
 
-def test_duplicate_launch(capsys):
-    with patch("app.socket.socket") as sock, patch("app.create_app") as create:
-        sock.return_value.__enter__.return_value.bind.side_effect = OSError(errno.EADDRINUSE, "busy")
+def test_duplicate_launch(capsys,tmp_path,monkeypatch):
+    monkeypatch.setattr("app.__file__",str(tmp_path/"app.py"))
+    with patch("app.lock_world",side_effect=PermissionError), patch("app.create_app") as create:
         assert main() == 1
         create.assert_not_called()
-        assert "Ctrl+C" in capsys.readouterr().out
+        assert "уже запущен" in capsys.readouterr().out

@@ -122,6 +122,9 @@ def logout():
 
 @players.post("/country")
 def found():
+    from services.winter import read
+    if read()["enabled"]:
+        return {"error":"Для первого входа дождитесь QR на телевизоре."},409
     data = request.get_json()
     if (
         not isinstance(data, dict)

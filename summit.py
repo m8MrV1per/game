@@ -55,12 +55,32 @@ def number(value,lo,hi):
     return value
 
 
+def lan_addresses():
+    import ipaddress
+    try:
+        candidates = set(socket.gethostbyname_ex(socket.gethostname())[2])
+    except OSError:
+        return []
+    valid = []
+    for address in candidates:
+        ip = ipaddress.ip_address(address)
+        if not ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_unspecified:
+            continue
+        try:
+            with socket.socket() as probe:
+                probe.bind((address, 0))
+            valid.append(address)
+        except OSError:
+            continue
+    return sorted(valid, key=lambda a: (not a.startswith("192.168."), a))
+
+
 def addresses():
     port=request.host.rsplit(":",1)[-1]
     port=port if port.isdecimal() else "80"
     ips=["127.0.0.1"]
     if os.getenv("WORLD_LAN")=="1" and not current_app.config.get("DEMO"):
-        ips=sorted(set(socket.gethostbyname_ex(socket.gethostname())[2]),key=lambda v:not v.startswith("192.168.")) or ips
+        ips=lan_addresses() or ips
     return ["http://"+ip+":"+port for ip in ips]
 
 
@@ -73,6 +93,8 @@ def host_panel():
 @summit.get("/summit")
 @summit.get("/host")
 def page():
+    if request.path=="/display" and not local():
+        session.setdefault("tv_id", secrets.token_hex(16))
     if request.path=="/host" and local() and session.get("admin"):
         return redirect("/admin/")
     if request.path=="/host" and not host() and local() and request.args.get("pair")!="1":
@@ -85,6 +107,10 @@ def page():
 @summit.get("/winter/qr")
 def qr():
     path="/summit"
+    if request.args.get("invite"):
+        item=active_ticket()
+        require(tv_allowed() and item and item[3]==request.args["invite"],403)
+        return qr_image("/summit#ticket="+item[0],item[4])
     if request.args.get("host"):
         require(local() and session.get("admin"),403)
         path="/host?pair=1#"+current_app.extensions.get("pair_code","")
@@ -131,6 +157,12 @@ def state():
          "announcement","screen","midnight","santa","unlocked","sequence")}
     data.update(now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
     data["people"]={k:{f:p[f] for f in ("name","flag","color","stars","badges")} for k,p in d["people"].items()}
+    if role=="display" or admin:
+        if role=="display" and not tv_allowed() and session.get("tv_id"):
+            data["tvPin"]=screen_pin()
+        item=active_ticket()
+        if item and (admin or tv_allowed()):
+            data["invite"]=dict(name=item[2]["name"],key=item[3])
     def public(e):
         if not e:
             return None
@@ -160,15 +192,6 @@ def state():
     return data
 
 
-@summit.post("/winter/join")
-def join():
-    csrf()
-    body=request.get_json()
-    require(isinstance(body,dict),400)
-    require(not host() and not session.get("player_id"),403)
-    return create_guest(body)
-
-
 def create_guest(body):
     name=valid_name(body.get("name"))
     require(name and body.get("flag") in FLAGS and body.get("color") in COLORS,400)
@@ -178,7 +201,8 @@ def create_guest(body):
         require(d["enabled"] and d["mode"]!=5 and not country() and not current_app.config.get("DEMO"))
         require(len(d["people"])<30)
         require(not State.query.filter_by(name_key=name.casefold()).first())
-        user=Player(name=name,login_key="guest:"+secrets.token_hex(16))
+        pin=make_pin()
+        user=Player(name=name,login_key="guest:"+secrets.token_hex(16),password_hash=pin_digest(pin))
         db.session.add(user)
         db.session.flush()
         regions=set(db.session.scalars(db.select(State.region)))
@@ -191,13 +215,14 @@ def create_guest(body):
         w.enroll(d,s,body["flag"],body["color"])
         w.say(d,"Добро пожаловать • "+name)
         w.save(d)
-        result.append(user.id)
+        result.append((user.id,pin))
     try:
         tick(create)
     except IntegrityError:
         abort(409)
-    identify(result[0])
-    return {"ok":True}
+    pid,pin=result[0]
+    identify(pid)
+    return {"ok":True,"pin":pin,"csrf":session["csrf"]}
 
 
 @summit.post("/winter/play")
@@ -380,10 +405,51 @@ def manage():
         w.sync(d,world,t)
         w.save(d)
     tick(command)
+    if a=="enable":
+        current_app.extensions.pop("guest_ticket",None)
     return {"ok":True}
 
 
 _ticket_lock = Lock()
+
+
+def active_ticket():
+    item=current_app.extensions.get("guest_ticket")
+    return item if item and item[1]>time.monotonic() else None
+
+
+def screen_pin():
+    app=current_app.extensions
+    now=time.monotonic()
+    with _ticket_lock:
+        screens=app.setdefault("tv_waiting",{})
+        for pin,(key,until) in list(screens.items()):
+            if until<=now:
+                screens.pop(pin)
+            elif key==session["tv_id"]:
+                return pin
+        require(len(screens)<64,429)
+        pin=secrets.token_hex(3).upper()
+        screens[pin]=(session["tv_id"],now+300)
+        return pin
+
+
+def tv_allowed():
+    return local() or (session.get("tv_id") and session["tv_id"]==current_app.extensions.get("active_tv"))
+
+
+@summit.post("/winter/screen")
+def screen():
+    csrf()
+    require(host(),403)
+    body=request.get_json()
+    require(isinstance(body,dict),400)
+    pin=text(body.get("pin"),6).upper()
+    with _ticket_lock:
+        item=current_app.extensions.get("tv_waiting",{}).pop(pin,None)
+        require(item and item[1]>time.monotonic(),400)
+        current_app.extensions["active_tv"]=item[0]
+    return {"ok":True}
 
 
 @summit.post("/winter/ticket")
@@ -394,23 +460,54 @@ def ticket():
     require(d["enabled"] and not current_app.config.get("DEMO"))
     body=request.get_json()
     require(isinstance(body,dict),400)
-    k=body.get("id")
-    if k is not None:
-        require(isinstance(k,str) and k in d["people"],400)
-        s=db.session.get(State,int(k))
-        p=db.session.get(Player,s.player_id) if s and s.player_id else None
-        require(p and not p.banned and (p.login_key or "").startswith("guest:"),403)
-        target=p.login_key
-    else:
+    with _ticket_lock:
+        if body.get("hide") is True:
+            current_app.extensions.pop("guest_ticket",None)
+            return {"ok":True}
         name=valid_name(body.get("name"))
         require(name and d["mode"]!=5,400)
         require(not State.query.filter_by(name_key=name.casefold()).first())
         target=dict(name=name,flag=secrets.choice(FLAGS),color=secrets.choice(COLORS))
-    code=secrets.token_urlsafe(24)
-    image=qr_image("/summit#ticket="+code,number(body.get("i",0),0,100))
-    with _ticket_lock:
-        current_app.extensions["guest_ticket"]=(code,time.monotonic()+120,target)
-    return image
+        index=number(body.get("i",0),0,len(addresses())-1)
+        current_app.extensions["guest_ticket"]=(secrets.token_urlsafe(24),time.monotonic()+120,
+            target,secrets.token_hex(8),index)
+    return {"ok":True}
+
+
+def pin_digest(pin):
+    import hmac
+    key=current_app.secret_key
+    if isinstance(key,str):
+        key=key.encode()
+    return "summit:"+hmac.digest(key,b"guest-pin:"+pin.encode(),"sha256").hex()
+
+
+def make_pin():
+    while True:
+        pin=f"{secrets.randbelow(100000000):08d}"
+        if not Player.query.filter_by(password_hash=pin_digest(pin)).first():
+            return pin
+
+
+@summit.post("/winter/reset-pin")
+def reset_pin():
+    csrf()
+    require(host(),403)
+    body=request.get_json()
+    require(isinstance(body,dict),400)
+    k=text(body.get("id"),12)
+    result=[]
+    def change(world):
+        d=w.read()
+        require(d["enabled"] and k in d["people"])
+        s=db.session.get(State,int(k))
+        p=db.session.get(Player,s.player_id) if s and s.player_id else None
+        require(p and not p.banned and (p.login_key or "").startswith("guest:"),403)
+        pin=make_pin()
+        p.password_hash=pin_digest(pin)
+        result.append(pin)
+    tick(change)
+    return {"pin":result[0]}
 
 
 @summit.post("/winter/claim")
@@ -421,16 +518,33 @@ def claim():
     require(isinstance(body,dict) and isinstance(body.get("code"),str),400)
     require(w.read()["enabled"] and not current_app.config.get("DEMO"))
     with _ticket_lock:
-        item=current_app.extensions.get("guest_ticket")
-        require(item and item[1]>time.monotonic() and secrets.compare_digest(
-            item[0].encode(),body["code"].encode()),403)
+        item=active_ticket()
+        require(item and secrets.compare_digest(item[0].encode(),body["code"].encode()),403)
         current_app.extensions.pop("guest_ticket")
-    target=item[2]
-    if isinstance(target,dict):
-        return create_guest(target)
-    p=Player.query.filter_by(login_key=target).first()
-    require(p and not p.banned,403)
-    s=State.query.filter_by(player_id=p.id).first()
-    require(s and str(s.id) in w.read()["people"],403)
-    identify(p.id)
+    return create_guest(item[2])
+
+
+@summit.post("/winter/return")
+def return_guest():
+    csrf()
+    require(not host() and not session.get("player_id"),403)
+    body=request.get_json()
+    require(isinstance(body,dict),400)
+    pin=text(body.get("pin"),8)
+    require(len(pin)==8 and pin.isascii() and pin.isdigit(),400)
+    d=w.read()
+    require(d["enabled"] and not current_app.config.get("DEMO"))
+    with _ticket_lock:
+        attempts=current_app.extensions.setdefault("pin_attempts",{})
+        ip=request.remote_addr
+        now=time.monotonic()
+        recent=[t for t in attempts.get(ip,[]) if t>now-60]
+        require(len(recent)<6,429)
+        p=Player.query.filter_by(password_hash=pin_digest(pin)).first()
+        if not p or p.banned or not (p.login_key or "").startswith("guest:"):
+            attempts[ip]=recent+[now]
+            abort(403)
+        s=State.query.filter_by(player_id=p.id).first()
+        require(s and str(s.id) in d["people"],403)
+        identify(p.id)
     return {"ok":True}

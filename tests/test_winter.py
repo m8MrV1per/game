@@ -21,7 +21,10 @@ def command(h,action,value=None,code=200,**extra):
 
 def enter(app,n):
     c=new(app)
-    assert c.post("/winter/join",json=dict(name=f"Зима {n}",flag="✦",color="#efc979")).status_code==200
+    assert new(app,True).post("/winter/ticket",json=dict(name=f"Зима {n}")).status_code==200
+    reply=c.post("/winter/claim",json=dict(code=app.extensions["guest_ticket"][0]))
+    assert reply.status_code==200
+    c.pin=reply.json["pin"]
     with c.session_transaction() as s:
         c.environ_base["HTTP_X_CSRF"]=s["csrf"]
     return c
@@ -103,10 +106,13 @@ def test_parallel_guests(app):
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
     command(new(app, True), "enable", True)
+    pins = [enter(app,n).pin for n in range(8)]
     ready = Barrier(8)
     def connect(n):
         ready.wait(timeout=10)
-        return enter(app, n)
+        c=new(app)
+        assert c.post("/winter/return",json=dict(pin=pins[n])).status_code==200
+        return c
     with ThreadPoolExecutor(max_workers=8) as pool:
         guests = list(pool.map(connect, range(8)))
     views = [c.get("/winter/state?view=summit").json for c in guests]
@@ -129,19 +135,69 @@ def test_personal_tickets(app):
     command(h, "enable", True)
     a, b = new(app), new(app)
     def issue(data):
-        assert h.post("/winter/ticket", json=data).mimetype == "image/svg+xml"
+        assert h.post("/winter/ticket", json=data).status_code == 200
         return dict(code=app.extensions["guest_ticket"][0])
     assert a.post("/winter/ticket", json=dict(name="Snow")).status_code == 403
     old = issue(dict(name="Snow"))
     t = issue(dict(name="Ice"))
     assert b.post("/winter/claim", json=old).status_code == 403
-    assert a.post("/winter/claim", json=t).status_code == 200
+    pin=a.post("/winter/claim",json=t).json["pin"]
+    assert pin.isdigit() and len(pin)==8
     assert b.post("/winter/claim", json=t).status_code == 403
     me = a.get("/winter/state?view=summit").json["me"]
     assert me["name"] == "Ice"
-    t = issue(dict(id=me["id"]))
-    assert b.post("/winter/claim", json=t).status_code == 200
+    assert b.post("/winter/reset-pin",json=dict(id=me["id"])).status_code==403
+    replacement=h.post("/winter/reset-pin",json=dict(id=me["id"])).json["pin"]
+    assert b.post("/winter/return",json=dict(pin=pin)).status_code==403
+    assert b.post("/winter/return",json=dict(pin=replacement)).status_code==200
     assert b.get("/winter/state?view=summit").json["me"] == me
     t = issue(dict(name="Snow"))
     app.extensions["guest_ticket"] = (t["code"], 0, {})
     assert new(app).post("/winter/claim", json=t).status_code == 403
+
+
+def test_tv_and_cancel(app):
+    h=new(app, True)
+    command(h,"enable",True)
+    tv=new(app)
+    tv.environ_base["REMOTE_ADDR"]="192.168.1.11"
+    tv.get("/display")
+    assert h.post("/winter/ticket",json={"name":"Test"}).status_code==200
+    info=tv.get("/winter/state?view=display").json
+    assert "invite" not in info
+    assert h.post("/winter/screen",json={"pin":info["tvPin"]}).status_code==200
+    invite=tv.get("/winter/state?view=display").json["invite"]
+    path="/winter/qr?invite="+invite["key"]
+    assert tv.get(path).mimetype=="image/svg+xml"
+    stranger=new(app)
+    stranger.environ_base["REMOTE_ADDR"]="192.168.1.15"
+    assert stranger.get(path).status_code==403
+    assert stranger.post("/winter/join",json={}).status_code==404
+    assert h.post("/winter/ticket",json={"hide":True}).status_code==200
+    assert tv.get(path).status_code==403
+    for _ in range(6):
+        assert stranger.post("/winter/return",json={"pin":"00000000"}).status_code==403
+    assert stranger.post("/winter/return",json={"pin":"00000000"}).status_code==429
+
+
+def test_port_fallback(app):
+    import socket
+    from app import GameServer
+    with socket.socket() as busy:
+        busy.bind(("127.0.0.1",0))
+        busy.listen()
+        port=busy.getsockname()[1]
+        with GameServer("127.0.0.1", port, app) as server:
+            assert server.server_port and server.server_port!=port
+
+
+def test_world_lock_released(tmp_path):
+    import pytest
+    from app import lock_world
+    path=tmp_path/"world.lock"
+    with path.open("a+b") as one, path.open("a+b") as two:
+        lock_world(one)
+        with pytest.raises((PermissionError, BlockingIOError)):
+            lock_world(two)
+    with path.open("a+b") as three:
+        lock_world(three)

@@ -8,3 +8,8 @@
  body[data-kind=display] #event h1{font-size:4vw}
  body.important[data-kind=display] #event{position:fixed;inset:0;z-index:3;background:radial-gradient(ellipse,#163961,#050f28);margin:0;border:0}
 }
+
+#tvInvite{display:block;width:min(47vh,70vw);background:white;margin:1vh auto;border-radius:20px}
+#digits,#newPin{font-variant-numeric:tabular-nums;letter-spacing:.08em;color:#ffe4a3;overflow-wrap:anywhere}
+#personal,#replacement{border:1px solid #efc979;padding:1rem;border-radius:18px}
+#ticketBox{color:#efc979}

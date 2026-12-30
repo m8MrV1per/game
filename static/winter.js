@@ -9,12 +9,24 @@ async function post(path,body){
  try{
   const r=await fetch('/winter/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':document.body.dataset.token},body:JSON.stringify(body)});
   if(!r.ok)throw Error(r.status===429?'Слишком много попыток. Подождите минуту.':
+   path==='pair'?'QR больше не действует. Откройте новый QR на компьютере в браузере без входа игрока.':
+   body.action==='confirm-device'?'Проверьте код. После трёх ошибок нужен новый QR.':
    path==='return'?'Код не подошёл. Попросите ведущего выдать новый.':
    path==='claim'?'Билет уже закрыт или вы вошли. Попросите новый QR, если нужно.':
    path==='ticket'?'Проверьте название. Возможно, такая страна уже есть.':
    path==='screen'?'Проверьте код на телевизоре.':
    r.status===403?'Нужен повторный вход.':r.status===400?'Проверьте поля и длину текста.':'Действие недоступно.');
-  if(path==='return'||path==='pair'){location.replace(path==='pair'?'/admin/':'/summit');return}
+  if(path==='return'){location.replace('/summit');return}
+  if(path==='pair'){
+   const pin=(await r.json()).pin;
+   $('pairing').replaceChildren(el('small','СВЕРЬТЕ ТЕЛЕФОН'),el('h1',pin),el('p','Введите эти цифры на компьютере организатора в течение двух минут. Никому не сообщайте код.'));
+   const end=Date.now()+120000;
+   const check=async()=>{
+    try{if((await (await fetch('/winter/paired')).json()).ready){location.replace('/admin/');return}}catch{}
+    if(Date.now()<end)setTimeout(check,1200);else $('pairing').textContent='Время подтверждения истекло. Запросите новый QR на компьютере.';
+   };
+   check();return
+  }
   if(path==='claim'){
    const v=await r.json();document.body.dataset.token=v.csrf;
    $('digits').textContent=v.pin;$('personal').hidden=false;
@@ -47,11 +59,20 @@ if(admin){
  $('setInterval').onclick=()=>act('interval',+$('interval').value);
  $('copy').onclick=()=>$('message').value=$('draft').textContent;
  $('midnight').onclick=()=>{if(confirm('Выдать всем подарки сейчас? Это действие однократное.'))act('midnight')};
+ if($('lockAll'))$('lockAll').onsubmit=()=>confirm('Отключить телефон и выйти на компьютере? Игра гостей продолжится.');
+ if($('revoke')){
+  $('revoke').onclick=()=>{if(confirm('Отключить телефон и отменить ожидающие подключения?'))act('revoke')};
+  $('confirmDevice').onsubmit=async e=>{
+   e.preventDefault();
+   const pin=$('devicePin').value;$('devicePin').value='';
+   if(await act('confirm-device',pin))alertUser('Телефон подтверждён');
+  };
+ }
  if($('pair'))$('pair').onclick=async()=>{
   if(await act('pair')){
     const qr=el('img');qr.src='/winter/qr?host=1&i='+source+'&t='+Date.now();
-    $('private').replaceChildren('Личный доступ на 12 часов. Сканируйте сами в течение двух минут. Новый код отключает предыдущий телефон.',qr);
-    setTimeout(()=>$('private').replaceChildren(),120000);
+    $('private').replaceChildren('Отсканируйте сами за 2 минуты. Доступ появится после ввода кода на компьютере.',qr);
+    setTimeout(()=>{if($('private').contains(qr))$('private').replaceChildren()},120000);
   }
  };
 }
@@ -77,6 +98,16 @@ if(kind==='summit'){
  };
 }
 function hostUI(d){
+ if($('security')&&d.device){
+  const v=d.device;
+  $('trustStatus').textContent=v.ip?'Доверенный телефон · '+v.ip+' · до '+v.until:'Доверенных телефонов нет';
+  if(!v.qr)$('private').replaceChildren();
+  $('confirmDevice').hidden=!v.pending;
+  $('pendingPhone').textContent=v.pending?'Запрос с '+v.pending+' · введите код с вашего телефона':'';
+  if(!v.pending)$('devicePin').value='';
+  $('audit').replaceChildren(...v.audit.map(t=>el('p',t)));
+  $('revoke').disabled=!(v.pending||v.qr||v.ip);
+ }
  const n=Object.keys(d.people).length;
  $('guestCount').textContent=d.rehearsal?'Репетиция · '+n+' виртуальных стран':'Гостей за столом · '+n+' / 10 · в сети '+d.online.length;
  $('ready').textContent=[d.urls[0].includes('127.0.0.1')?'Локальный режим':'Сеть · '+d.urls[0],d.tvReady?'ТВ на связи':'ТВ не подключён',d.soundReady?'Звук включён на ТВ':'Проверьте звук на ТВ'].join('   /   ');
@@ -215,6 +246,7 @@ async function refresh(){
  pending=true;
  try{
   const r=await fetch('/winter/state?view='+kind+(tv&&sound?'&sound=1':''));
+  if(r.status===403&&admin){location.replace('/admin/');return}
   if(!r.ok)throw Error();
   data=await r.json();delta=data.now*1000-Date.now();
   const slide=data.mode===5?Math.floor(data.now/5):Math.floor(data.now/12)%3;

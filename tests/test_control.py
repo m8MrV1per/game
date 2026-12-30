@@ -13,7 +13,7 @@ def clients(app):
 def admin_client(app):
     c=app.test_client()
     with c.session_transaction() as s:
-        s.update(admin=True,csrf="secure")
+        s.update(desktop=app.extensions["organizer"]["desktop"],admin=True,csrf="secure")
     return c,{"X-CSRF":"secure"}
 
 

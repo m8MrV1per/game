@@ -9,7 +9,7 @@ from services import winter as w
 def new(app,admin=False):
     c=app.test_client()
     with c.session_transaction() as s:
-        s.update(admin=admin,csrf="secure")
+        s.update(desktop=app.extensions["organizer"]["desktop"],admin=admin,csrf="secure")
     c.environ_base["HTTP_X_CSRF"]="secure"
     return c
 
@@ -89,7 +89,12 @@ def test_pair_and_midnight(app,clock):
     c=new(app)
     command(h,"pair")
     code=app.extensions["pair_code"]
-    assert c.post("/winter/pair",json={"code":code}).status_code==200
+    pending=c.post("/winter/pair",json={"code":code})
+    assert pending.status_code==200
+    command(c,"enable",True,code=403)
+    command(h,"confirm-device",pending.json["pin"])
+    with c.session_transaction() as browser:
+        c.environ_base["HTTP_X_CSRF"]=browser["csrf"]
     assert c.post("/winter/pair",json={"code":code}).status_code==403
     command(c,"enable",True)
     assert c.get("/admin/state").status_code==403
@@ -264,7 +269,9 @@ def test_three_entry_points(app):
     phone=new(app)
     phone.environ_base["REMOTE_ADDR"]="192.168.1.23"
     assert b'id="pairing"' in phone.get("/admin/?pair=1").data
-    assert phone.post("/winter/pair",json={"code":app.extensions["pair_code"]}).status_code==200
+    reply=phone.post("/winter/pair",json={"code":app.extensions["pair_code"]})
+    assert phone.get("/admin/").status_code==403
+    command(pc,"confirm-device",reply.json["pin"])
     assert b'id="enable"' in phone.get("/admin/").data
     assert phone.get("/admin/?tab=world").status_code==403
     assert phone.get("/admin/state").status_code==403
@@ -272,3 +279,73 @@ def test_three_entry_points(app):
     assert phone.get("/host").location=="/admin/"
     command(pc,"revoke")
     assert phone.get("/admin/").status_code==403
+
+
+def test_trust_replacement_and_expiry(app):
+    pc=new(app,True)
+    def request_pair():
+        phone=new(app)
+        command(pc,"pair")
+        r=phone.post("/winter/pair",json={"code":app.extensions["pair_code"]})
+        assert r.status_code==200
+        assert not phone.get("/winter/paired").json["ready"]
+        return phone,r.json["pin"]
+    old,pin=request_pair()
+    command(pc,"confirm-device",pin)
+    assert old.get("/winter/paired").json["ready"]
+    phone,pin=request_pair()
+    for _ in range(3):
+        command(pc,"confirm-device","invalid",code=400)
+    command(pc,"confirm-device",pin,code=409)
+    assert old.get("/winter/paired").json["ready"]
+    phone,pin=request_pair()
+    command(pc,"confirm-device",pin)
+    assert not old.get("/winter/paired").json["ready"]
+    assert phone.get("/winter/paired").json["ready"]
+    assert not phone.get("/winter/paired",headers={"User-Agent":"Other"}).json["ready"]
+    assert not phone.get("/winter/paired",environ_overrides={"REMOTE_ADDR":"192.168.1.3"}).json["ready"]
+    app.extensions["organizer"]["device"]["until"]=0
+    assert not phone.get("/winter/paired").json["ready"]
+    assert pc.post("/winter/manage",json={"action":"pair"},headers={"Origin":"http://other.invalid"}).status_code==403
+    assert pc.get("/admin/",headers={"Host":"other.invalid"}).status_code==400
+
+
+def test_desktop_logout_revokes_cookie(app):
+    c=new(app,True)
+    key=c.get_cookie("session").value
+    assert c.post("/admin/logout").status_code==302
+    c.set_cookie("session",key)
+    assert c.get("/admin/state").status_code==403
+
+
+def test_trust_restart(settings,tmp_path):
+    settings=dict(settings,DEVICE_TEST_FILE=tmp_path/"device.json")
+    app=create_app(settings)
+    pc=new(app,True)
+    phone=new(app)
+    command(pc,"pair")
+    reply=phone.post("/winter/pair",json={"code":app.extensions["pair_code"]})
+    command(pc,"confirm-device",reply.json["pin"])
+    again=create_app(settings)
+    browser=again.test_client()
+    browser.set_cookie("session",phone.get_cookie("session").value)
+    assert browser.get("/winter/paired").json["ready"]
+    command(new(again,True),"revoke")
+    after=create_app(settings).test_client()
+    after.set_cookie("session",phone.get_cookie("session").value)
+    assert not after.get("/winter/paired").json["ready"]
+
+
+def test_emergency_exit_keeps_guests(app):
+    pc=new(app,True)
+    command(pc,"enable",True)
+    guest=enter(app,1)
+    phone=new(app)
+    command(pc,"pair")
+    pin=phone.post("/winter/pair",json={"code":app.extensions["pair_code"]}).json["pin"]
+    command(pc,"confirm-device",pin)
+    assert phone.get("/winter/paired").json["ready"]
+    assert pc.post("/admin/logout",data={"all_devices":"yes"}).status_code==302
+    assert not phone.get("/winter/paired").json["ready"]
+    assert pc.get("/admin/state").status_code==403
+    assert guest.get("/winter/state?view=summit").json["me"]

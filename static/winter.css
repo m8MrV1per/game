@@ -36,3 +36,9 @@ body[data-kind=display] #info[hidden]{display:none}
  #paper p{break-inside:avoid}
 }
 @media(prefers-reduced-motion:reduce){#welcome{animation:none}}
+
+#security{margin-top:20px;min-width:0;border:1px solid #efc97966;border-radius:16px;padding:14px}
+#security legend,#pendingPhone{color:#efc979}
+#confirmDevice:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#devicePin{width:12em;letter-spacing:.1em}
+#audit{max-height:210px;overflow:auto}

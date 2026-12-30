@@ -15,6 +15,7 @@ from core.game_engine import tick
 from database import db
 from models import State,Player,GameWorld
 from services.identity import valid_name
+from services import device
 from services import winter as w
 from players import identify
 from threading import Lock
@@ -30,8 +31,7 @@ def local():
 
 
 def host():
-    return (local() and session.get("admin")) or (session.get("winter_host",0)>time.time()
-        and session.get("host_key")==current_app.extensions.get("host_key","-"))
+    return (local() and session.get("admin")) or device.trusted()
 
 
 def csrf():
@@ -111,6 +111,7 @@ def qr():
         return qr_image("/summit#ticket="+item[0],item[4])
     if request.args.get("host"):
         require(local() and session.get("admin"),403)
+        require(device.status()["qr"],409)
         path="/admin/?pair=1#"+current_app.extensions.get("pair_code","")
     return qr_image(path,request.args.get("i",0,type=int))
 
@@ -128,12 +129,14 @@ def qr_image(path,index):
 @summit.post("/winter/pair")
 def pair():
     csrf()
-    app=current_app.extensions
-    code=app.get("pair_code")
-    require(code and app["pair_until"]>time.time() and request.json.get("code")==code,403)
-    require(app.pop("pair_code",None)==code,403)
-    session.update(winter_host=time.time()+12*3600,host_key=app["host_key"])
-    return {"ok":True}
+    body=request.get_json()
+    require(isinstance(body,dict),400)
+    return device.claim(body.get("code"))
+
+
+@summit.get("/winter/paired")
+def paired():
+    return {"ready":device.trusted()}
 
 
 def country():
@@ -194,6 +197,8 @@ def state():
         data.update(awards=w.awards(d),missions=[p["name"]+" · "+p["mission"] for p in d["people"].values() if p["done"]],
                     news=d["news"],history=[public(e) for e in d["history"]])
     if admin:
+        if local() and session.get("admin"):
+            data["device"]=device.status()
         data.update(auto=d.get("auto",True),online=[k for k in d["people"] if stamp-seen.get(k,-100)<15],
                     tvReady=stamp-seen.get("tv",-100)<8,soundReady=stamp-seen.get("sound",-100)<4)
         data["confirmed"]=d["event"]["approved"] if d["event"] else []
@@ -319,14 +324,14 @@ def manage():
     require(isinstance(b,dict),400)
     a=b.get("action")
     v=b.get("value")
-    if a=="pair":
+    if a in ("pair","confirm-device","revoke"):
         require(local() and session.get("admin"),403)
-        current_app.extensions.update(pair_code=secrets.token_urlsafe(24),pair_until=time.time()+120,host_key=secrets.token_hex())
-        return {"ok":True}
-    if a=="revoke":
-        require(local() and session.get("admin"),403)
-        current_app.extensions.pop("pair_code",None)
-        current_app.extensions.pop("host_key",None)
+        if a=="pair":
+            device.issue()
+        elif a=="confirm-device":
+            device.confirm(v)
+        else:
+            device.revoke()
         return {"ok":True}
     if a=="draft":
         draft(w.read())

@@ -18,7 +18,15 @@
 <section><h2>Пульт ведущего</h2><div id="overview"></div>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>
-{% if session.admin %}<button id="pair">Подключить телефон ведущего</button><button data-do="revoke">Отключить телефон</button><div id="private"></div>{% endif %}</section>
+{% if session.admin %}<fieldset id="security"><legend>Доверенное устройство</legend>
+<p id="trustStatus"></p><button id="pair">Подключить телефон ведущего</button>
+<button id="revoke">Отозвать доступ</button><div id="private"></div>
+<form id="confirmDevice" hidden><label id="pendingPhone" for="devicePin"></label>
+<input id="devicePin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="6 цифр с телефона" required>
+<button>Доверять 12 часов</button></form>
+<p>Подтверждайте только свой телефон. При смене браузера или IP потребуется повторная привязка. Выход на ПК не отключает телефон.</p>
+<form method="post" action="/admin/logout" id="lockAll"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="all_devices" value="yes"><button>Завершить все сеансы организатора</button></form>
+<details><summary>Журнал доступа за этот запуск</summary><div id="audit"></div></details></fieldset>{% endif %}</section>
 <section><h2>Программа вечера</h2>
 <select id="template"><option value="-1">Своё событие</option>{% for e in templates %}<option value="{{loop.index0}}" {% if loop.first %}selected{% endif %}>{{e.category}} · {{e.title}}</option>{% endfor %}</select>
 <div id="custom" hidden><input id="title" placeholder="Название"><input id="body" placeholder="Добровольное безопасное задание или вопрос">

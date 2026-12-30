@@ -14,6 +14,7 @@ from werkzeug.security import check_password_hash
 
 from core.game_engine import tick
 from core.world_state import snapshot
+from services import device
 from services.admin_service import set_pause
 from services.event_service import schedule
 
@@ -48,6 +49,7 @@ def login():
     session.setdefault("csrf", secrets.token_hex())
     if request.method == "GET":
         return render_template("admin_login.html")
+    device.limit("login",10)
     failures = current_app.extensions.setdefault("attempts", {})
     now = time.monotonic()
     key = request.remote_addr
@@ -57,11 +59,14 @@ def login():
     failures[key] = recent + [now]
     hashed = current_app.config["ADMIN_HASH"]
     if not hashed or not check_password_hash(hashed, request.form.get("password", "")):
+        device.record("Неверный пароль организатора")
         return render_template("admin_login.html", error=True), 403
     failures.pop(key, None)
     session.clear()
     session.permanent = True
-    session.update(admin=True, csrf=secrets.token_hex())
+    device.store()["desktop"]=secrets.token_urlsafe(32)
+    session.update(admin=True, desktop=device.store()["desktop"], csrf=secrets.token_hex())
+    device.record("Вход на компьютере")
     return redirect("/admin/")
 
 
@@ -128,6 +133,12 @@ def history_csv():
 @admin.post("/<action>")
 def command(action):
     if action == "logout":
+        if request.form.get("all_devices")=="yes":
+            device.revoke()
+        device.store()["desktop"]=secrets.token_urlsafe(32)
+        current_app.extensions.pop("pair_code",None)
+        device.store()["pending"]=None
+        device.record("Выход на компьютере")
         session.clear()
         return redirect("/")
     if action=="backup":

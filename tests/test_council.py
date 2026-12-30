@@ -177,7 +177,7 @@ def test_admin_settings(nations, app):
     a, b, c = nations
     admin = app.test_client()
     with admin.session_transaction() as s:
-        s.update(admin=True, csrf="test")
+        s.update(desktop=app.extensions["organizer"]["desktop"],admin=True, csrf="test")
     admin.environ_base["HTTP_X_CSRF"] = "test"
     assert a.post("/admin/slots", json={"value": 3}).status_code == 403
     assert admin.post("/admin/slots", json={"value": 0}).status_code == 400

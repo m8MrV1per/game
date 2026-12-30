@@ -4,7 +4,8 @@ import socket
 from pathlib import Path
 from datetime import timedelta
 
-from flask import Flask
+from flask import Flask, abort, request, session
+from services import device
 from werkzeug.security import generate_password_hash
 from werkzeug.serving import ThreadedWSGIServer
 
@@ -59,6 +60,33 @@ def create_app(settings=None):
         if len(app.secret_key)!=32:
             raise RuntimeError("Неверная длина ключа сессии")
         app.config["PERMANENT_SESSION_LIFETIME"]=timedelta(hours=16)
+    device.init(app)
+    app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_REFRESH_EACH_REQUEST=False)
+
+    @app.before_request
+    def guard_requests():
+        from ipaddress import ip_address
+        from urllib.parse import urlsplit
+        hostname=urlsplit(request.host_url).hostname
+        if hostname not in ("localhost",socket.gethostname().lower()):
+            try:
+                addr=ip_address(hostname)
+            except ValueError:
+                abort(400)
+            if not (addr.is_private or addr.is_loopback):
+                abort(400)
+        if request.method=="POST":
+            origin=request.headers.get("Origin")
+            if origin and origin!=request.host_url.rstrip("/"):
+                abort(403)
+            if request.path.startswith("/winter/"):
+                device.limit("winter",120)
+        if session.get("admin"):
+            if request.remote_addr not in ("127.0.0.1","::1"):
+                abort(403)
+            if session.get("desktop")!=device.store()["desktop"]:
+                session.clear()
+
     db.init_app(app)
     app.register_blueprint(routes)
     app.register_blueprint(admin)
@@ -67,9 +95,12 @@ def create_app(settings=None):
 
     @app.after_request
     def headers(response):
+        response.headers["X-Content-Type-Options"]="nosniff"
+        response.headers["Referrer-Policy"]="same-origin"
+        response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
+            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'"
         )
         return response
 

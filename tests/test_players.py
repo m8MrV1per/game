@@ -38,7 +38,7 @@ def test_block(app):
     admin = app.test_client()
     assert admin.get("/admin/login",environ_base={"REMOTE_ADDR":"192.168.1.3"}).status_code == 403
     with admin.session_transaction() as s:
-        s.update(admin=True,csrf="token")
+        s.update(desktop=app.extensions["organizer"]["desktop"],admin=True,csrf="token")
     for action in ["ban","unban"]:
         assert admin.post("/admin/"+action,json={"id":1},headers={"X-CSRF":"token"}).status_code == 200
         if action=="ban":

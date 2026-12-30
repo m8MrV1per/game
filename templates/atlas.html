@@ -1,0 +1,22 @@
+<div id="broadcast" hidden></div>
+<div id="hud" hidden></div>
+<div id="atlas">
+<div class="tools">
+<select id="arch" aria-label="Архипелаг"><option>Архипелаг 1</option></select>
+<select id="layer" aria-label="Слой карты"><option value="political">Государства</option><option value="industrial">Промышленность</option><option value="diplomacy">Дипломатия</option><option value="trade">Торговля</option></select>
+<select id="eco" aria-label="Графика" title="Смена графики перезагрузит страницу"><option value="lite">Лёгкая 3D</option><option value="high">Высокая 3D</option><option value="flat">Карта 2D</option></select><button id="homeMap">Моя страна</button><details id="moreMap"><summary aria-label="Меню карты">•••</summary><div><a href="#player" id="accountLink">Войти</a><a href="#observer">Наблюдать</a><button id="story">▷ Предыстория</button><button id="labelToggle">Скрыть названия</button><button id="fullMap">На весь экран</button></div></details></div>
+<div class="viewport">
+<div id="replay" hidden><small></small><strong></strong><div><button id="rewind" aria-label="Предыдущая запись">←</button><button id="hold">Пауза</button><button id="forward" aria-label="Следующая запись">→</button><button id="leaveReplay">Закрыть</button></div></div>
+<canvas id="ocean" aria-label="Объёмная карта мира"></canvas>
+<svg id="connections"></svg><div id="landmarks"></div>
+<button id="north" title="Ориентировать на север" aria-label="Ориентировать на север"><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="32" fill="#061a29" fill-opacity=".72" stroke="#cfbb85"/><circle cx="40" cy="40" r="28" fill="none" stroke="#cfbb85" stroke-dasharray="1 5"/><path d="M40 12L47 40 40 36 33 40Z" fill="#f3d795"/><path d="M40 68L47 40 40 44 33 40Z" fill="#b0d1db"/><path d="M13 40H30M50 40H67" stroke="#cfbb85"/></svg></button>
+<div id="mapFoot"><span id="scaleView"></span><span>Атлас мира</span></div><div class="zoom"><button id="plus" aria-label="Приблизить">+</button><button id="minus" aria-label="Отдалить">−</button><button id="rotate" hidden aria-label="Повернуть камеру">↻</button><button id="pitch">Наклон</button><button id="resetMap" aria-label="Вся карта">⛶</button></div></div>
+<aside id="cabinet"><div class="inspector"><small class="cap">Выбранная территория</small><svg id="flag" width="63" height="46" viewBox="0 0 63 46" hidden></svg><div class="identity"><strong id="placeName">Выберите территорию</strong><p id="placeInfo">Колесо мыши меняет масштаб. Перетаскивайте карту для перемещения.</p></div><select id="lighting" hidden aria-label="Освещение города"><option value="auto">По часам мира</option><option value="day">День</option><option value="sunset">Закат</option><option value="night">Ночь</option></select><button id="visitCity"  hidden>В город</button><a id="openDesk" href="#negotiations" hidden>Переговоры ↘</a><button hidden id="claim">Выбрать землю</button></div>
+<p id="legend"></p>
+<div id="advice" hidden><small>ПЕРВЫЙ ШАГ</small><span></span><button></button></div>
+<div id="dispatchBar" hidden><a href="#news" id="latest"></a></div>
+<nav id="shortcuts" hidden>
+<a href="#society"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20v-3a5 5 0 0 1 10 0v3M9 10a3 3 0 1 0 0-6 3 3 0 1 0 0 6M16 5a3 3 0 0 1 0 6m0 2q5 0 5 7"/></svg>Общество</a><a href="#projects"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21h18M5 21V8h6v13m0-16V3h8v18M8 12v1m0 3v1m7-10v1m0 3v1m0 3v1"/></svg>Строить</a><a href="#academy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8"/></svg>Наука</a><a href="#economy"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20h18M6 17v-5m6 5V8m6 9V4M3 9l8-5"/></svg>Экономика</a><a href="#council"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9l10-6 10 6H2m3 3v6m5-6v6m4-6v6m5-6v6M3 21h18"/></svg>Совет</a><a href="#argo"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10"/></svg>АРГО</a>
+</nav></aside></div>
+<dialog id="panel"><div class="panelTop"><strong id="tabTitle"></strong><button id="backMap">К карте ×</button></div><div id="tabs"></div><div id="contents"></div></dialog>
+<dialog id="cinema"><video id="intro" preload="metadata" playsinline controls poster="/static/prologue.jpg" src="/static/prologue.mp4"></video><div><button id="playFilm">▶ Смотреть предысторию</button><button id="skipFilm" class="alt">Перейти к карте →</button></div></dialog>

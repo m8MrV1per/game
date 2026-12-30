@@ -1,0 +1,35 @@
+<article id="player" hidden>
+<h2 id="who">Вход в мир</h2>
+<form id="auth">
+<input name="name" autocomplete="username" placeholder="Имя игрока" aria-label="Имя игрока" minlength="3" maxlength="24" required>
+<input name="password" type="password" autocomplete="current-password" placeholder="Пароль · от 10 символов" aria-label="Пароль" minlength="10" maxlength="128" required>
+<button value="login">Войти</button><button class="alt" value="register">Регистрация</button>
+</form>
+<p id="rulesInfo"></p><form id="found" hidden><input name="name" placeholder="Название государства" aria-label="Название государства" required minlength="3" maxlength="24"><select name="charter" aria-label="Стартовые условия">
+<option value="republic">Республика · 10 000 монет</option>
+<option value="federation">Федерация · 8 500 и дорога</option>
+<option value="council">Совет · 6 500 и завод</option>
+</select><button>Основать государство</button></form>
+<p>Публичные решения, голоса, обещания и их итоги видны всем в хронике страны. Личные сообщения туда не попадают.</p><a href="#observer">Наблюдать за миром</a><div id="stats"></div><p role="alert" id="feedback"></p>
+{% if config.DEMO %}<p>Демонстрация · 19 тестовых стран. Меняйте страну вверху страницы. После остановки демосервера партия сбросится.</p>{% endif %}
+<button id="exit" class="alt" hidden>Выйти</button></article>
+{% include "council.html" %}
+{% include "economy.html" %}
+<article id="society"></article><article id="observer"></article>
+<article id="projects"  hidden><div id="levels"></div>
+<h2>Проекты государства</h2><p id="assets"></p>
+<div id="catalog"></div><p role="status" id="result"></p>
+<h2 id="capacity">Очередь</h2><div id="active"></div>
+<details><summary>История проектов</summary><div id="past"></div></details>
+</article>
+<article><h2 id="count">Государства мира</h2><div id="countries"></div></article>
+<script defer src="/static/socket.io.min.js"></script>
+<script defer src="/static/three.min.js"></script>
+<script defer src="/static/terrain.js"></script>
+<script defer src="/static/panels.js"></script>
+<script defer src="/static/atlas.js"></script>
+<script defer src="/static/player.js"></script>
+<script defer src="/static/economy.js"></script>
+<script defer src="/static/council.js"></script>
+<script defer src="/static/actions.js"></script>
+<script defer src="/static/society.js"></script>

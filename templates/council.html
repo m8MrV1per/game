@@ -1,0 +1,14 @@
+<article id="argo" hidden><h2 id="argoTitle"></h2><p id="argoText"></p><div id="argoCommands"></div><p id="argoReply" role="status"></p></article>
+<article id="council" hidden>
+<header><strong>СОВЕТ ГОСУДАРСТВА</strong><a href="#atlas">К карте ↑</a></header>
+<h2 id="forces">Оборона</h2><p id="army"></p>
+<form id="defense"><label>Монет в день <input type="number" step="50" min="0" max="250" required name="budget"></label><button>Утвердить</button></form>
+<p>50 монет дают 1 единицу сил до 200. Сражение занимает 12 игровых часов. Союзники усиливают оборону.</p>
+<h2 id="negotiations">Дипломатия</h2><select id="partner" aria-label="Государство"></select>
+<p id="relation"></p><div id="commands"></div>
+<form id="mail"><input id="letter" required maxlength="300" placeholder="Личное сообщение"><button>Отправить</button></form>
+<p id="answer" role="status"></p>
+<details open><summary>События и переписка</summary><div id="news"></div></details>
+</article>
+<article id="academy" hidden><h2>Академия</h2><p>Три уровня в каждой ветви. Для открытия следующей ветви нужен первый уровень всех указанных направлений. Учёные используют общую очередь проектов.</p>
+<div id="tree"></div><p id="scienceReply" role="status"></p><a href="#projects">К очереди ↓</a></article>

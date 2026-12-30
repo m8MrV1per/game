@@ -1,92 +1,36 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <title>Админ-панель учителя</title>
-    <style>
-        body { font-family: system-ui, sans-serif; background: #f4f6f9; color: #333; padding: 20px; }
-        .container { max-width: 800px; margin: 0 auto; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
-        .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px; padding-bottom: 20px; border-bottom: 2px solid #eee; }
-        button { padding: 10px 15px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; }
-        .btn-pause { background: #ffc107; color: #000; }
-        .btn-reset { background: #17a2b8; color: white; }
-        .btn-clear { background: #dc3545; color: white; }
-        .btn-ban { background: #6c757d; color: white; font-size: 12px; }
-        .btn-kick { background: #dc3545; color: white; font-size: 12px; }
-        table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #ddd; }
-        input[type="text"] { padding: 9px; width: 300px; border: 1px solid #ccc; border-radius: 6px; }
-    </style>
-</head>
-<body>
-    <div class="container">
-        <h1>🎛️ Панель управления уроком</h1>
-        <p>Статус игры: <b id="game-status">...</b></p>
-
-        <div class="controls">
-            <button class="btn-pause" onclick="adminAction('toggle_pause')">⏯ Пауза / Старт</button>
-            <button class="btn-reset" onclick="adminAction('reset_all')">🔄 Обнулить очки</button>
-            <button class="btn-clear" onclick="adminAction('clear_players')">🗑 Удалить всех игроков</button>
-        </div>
-
-        <div class="controls">
-            <input type="text" id="announce-text" placeholder="Сообщение на экраны учеников...">
-            <button style="background: #28a745; color: white;" onclick="sendAnnounce()">Отправить</button>
-        </div>
-
-        <table>
-            <thead>
-                <tr>
-                    <th>Место</th>
-                    <th>Ученик</th>
-                    <th>Очки</th>
-                    <th>Статус</th>
-                    <th>Управление</th>
-                </tr>
-            </thead>
-            <tbody id="players-table"></tbody>
-        </table>
-    </div>
-
-    <script>
-        async function adminAction(action, target = null, text = '') {
-            await fetch('/api/admin/action', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({action, target, text})
-            });
-            updateAdmin();
-        }
-
-        function sendAnnounce() {
-            const text = document.getElementById('announce-text').value;
-            adminAction('announce', null, text);
-        }
-
-        async function updateAdmin() {
-            const res = await fetch('/api/state');
-            const data = await res.json();
-            
-            document.getElementById('game-status').innerText = 
-                data.game_state.status === 'active' ? '🟢 ИДЁТ ИГРА' : '⏸ НА ПАУЗЕ';
-
-            const tbody = document.getElementById('players-table');
-            tbody.innerHTML = data.leaderboard.map((p, i) => `
-                <tr>
-                    <td><b>#${i+1}</b></td>
-                    <td>${p.name}</td>
-                    <td><b>${p.score}</b></td>
-                    <td>${p.banned ? '<span style="color:red">Заблокирован</span>' : '<span style="color:green">Активен</span>'}</td>
-                    <td>
-                        <button class="btn-ban" onclick="adminAction('ban', '${p.name}')">${p.banned ? 'Разбанить' : 'Заморозить'}</button>
-                        <button class="btn-kick" onclick="adminAction('kick', '${p.name}')">Выгнать</button>
-                    </td>
-                </tr>
-            `).join('');
-        }
-
-        setInterval(updateAdmin, 1000);
-        updateAdmin();
-    </script>
-</body>
-</html>
+{% extends "index.html" %}
+{% block nav %}<small>{{ "ДЕМО · ВРЕМЕННАЯ ПАРТИЯ" if config.DEMO else "ОСНОВНАЯ ПАРТИЯ" }}</small><form action="/admin/logout" method="post"><input id="csrf" type="hidden" name="csrf" value="{{ session.csrf }}"><button>Выйти к карте</button></form>{% endblock %}
+{% block body %}
+<div class="control"><div><small id="status">Синхронизация…</small><h1 id="clock">Часы мира</h1><span id="engine">Движок</span></div><label>Скорость <select id="pace">{% for n in speeds %}<option value="{{n}}">×{{n}}</option>{% endfor %}</select></label><span id="duration"></span><button id="pause" disabled>Управление временем</button></div>
+<p role="status" id="error"></p>
+<div id="metrics"></div>
+<nav id="menu"><button data-page="atlasAdmin">Карта и графики</button><button data-page="rules">Сценарий</button><button data-page="overview">Общество</button><button data-page="users">Игроки</button><button data-page="funds">Экономика</button><button data-page="events">События</button><button data-page="machine">АРГО</button><button data-page="records">Журнал</button></nav>
+<div id="atlasAdmin" class="view" hidden>
+<article><label>Архипелаг <select id="islands"></select></label> <a href="/admin/history.csv" download>Скачать CSV · до 365 дней</a>
+<div id="political"><img src="/static/relief.jpg" alt="Архипелаг"><div id="pins"></div></div>
+<p id="inspect">Нажмите на страну для просмотра показателей. Цвет обозначает доверие жителей.</p></article>
+<article><h2>Последние 60 игровых дней</h2><p id="noTrends">Первый замер появится в конце игрового дня.</p><div id="charts"></div></article></div>
+<div id="rules" class="view" hidden><article><h2>Стартовые условия</h2>
+<select id="preset" aria-label="Сценарий">{% for key,preset in presets.items() %}<option value="{{key}}">{{preset[0]}} · {{preset[1]|join(' / ') if preset[1] else 'по уставу'}}</option>{% endfor %}</select>
+<p>Казна / еда / товары. В особых сценариях все начинают с одинаковыми ресурсами без дополнительных зданий. После основания первой страны выбор фиксируется.</p>
+<h2>Живое население</h2><button id="living"></button><p>Ежедневный прирост зависит от стабильности, школ, жилья и дефицита. Раз в неделю жители могут переехать в более стабильную страну с жильём, если разница в стабильности достигает 20 пунктов.</p>
+<p>Скорость после перезапуска возвращается к ×1. Остальные настройки сохраняются.</p></article>
+<article><h2>Сохранение</h2>{% if config.DEMO %}Демоверсия временная. В основной игре здесь можно создать резервную копию.{% else %}<button id="backup">Сохранить резервную копию</button><p>Файл с данными игроков останется на сервере в instance/backups.</p>{% endif %}</article></div>
+<div id="overview" class="view">
+<article><small id="season"></small><h2 id="project">Ассамблея</h2><p id="votes"></p><p id="deadline"></p><p id="summary"></p></article>
+<article><h2>Общественная поддержка</h2><p>Доверие жителей и история обещаний</p><div id="trust"></div></article>
+<article><h2>Публичная хроника</h2><div id="timeline"></div></article></div>
+<div id="users" class="view" hidden><article><h2 id="online">Игроки</h2><input id="searchPlayer" type="search" placeholder="Игрок или страна" aria-label="Поиск игрока"><div id="roster"></div></article></div>
+<div id="funds" class="view" hidden><article><h2>Экономика стран</h2><div id="economies"></div></article>
+<article><h2>Параллельные проекты</h2><form id="settings"><label>Мест на страну <input id="slots" required type="number" min="1" max="5"></label><button>Применить</button></form><p>Начатые работы сохраняются при уменьшении лимита.</p></article></div>
+<div id="events" class="view" hidden><article><h2>Событие для всех стран</h2>
+<form id="effect"><select id="effectType" aria-label="Событие">{% for k,v in effects.items() %}<option value="{{k}}">{{v}}</option>{% endfor %}</select>
+<label>Через <input type="number" min="1" max="8760" id="delay" required value="24"> игр. ч.</label><button>Добавить в очередь</button></form>
+<p>Запланированные события и объявления можно отменить ниже. Последствия отражаются в публичной хронике.</p></article><article><h2>Объявление на карте</h2><p id="message"></p>
+<form id="notice"><input id="text" placeholder="Текст для всех игроков" aria-label="Текст объявления" maxlength="240" required>
+<label>Через <input type="number" id="hours" min="1" max="8760" value="24" required> игр. ч.</label>
+<button>Запланировать</button></form><div id="notices"></div></article>
+<article><h2>Очередь · первые 50</h2><div id="queue"></div></article></div>
+<div id="machine" class="view" hidden><article><h2>АРГО · закрытый монитор</h2><p id="model"></p><details><summary>Стратегия, память и решения</summary><pre id="memory"></pre></details></article></div>
+<div id="records" class="view" hidden><article><h2>Журнал · последние 50</h2><div id="logs"></div></article></div>
+<script defer src="/static/world.js"></script><script defer src="/static/admin.js"></script>{% endblock %}

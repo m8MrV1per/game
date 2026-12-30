@@ -1,0 +1,27 @@
+main{max-width:1180px;padding:22px}header{margin:0 0 20px}.brand{display:flex;align-items:center;gap:12px}
+.control,#metrics>div,article{background:#102535;border:1px solid #264456;border-radius:16px;padding:21px}
+.control{display:flex;align-items:center;justify-content:space-between;background:linear-gradient(112deg,#183e46,#0e2032);gap:10px;flex-wrap:wrap}
+.control h1{font-size:clamp(23px,3vw,34px);margin:3px 0}
+#metrics,#overview{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+#overview{grid-template-columns:1fr 1fr;align-items:start}
+#overview article:first-child{grid-column:1/-1}
+#metrics strong{display:block;font-size:26px;color:#90ebd5}
+small,#season{letter-spacing:.07em;color:#93dacd}
+#menu{display:flex;gap:6px;flex-wrap:wrap;margin:20px 0}
+#menu button,header button{background:#183044;color:#d5e6f4}
+#menu button[aria-pressed=true]{color:#102633;background:#7de0c2}
+article{margin:0 0 10px}h2{font-size:20px;margin:0 0 9px}p{color:#bbcedb;margin:8px 0}
+#votes{color:#f6da9d;font-weight:600}#error{min-height:20px;color:#ffd69a}
+#trust .row{gap:4px}progress{height:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#timeline p{border-left:2px solid #417677;padding-left:12px;font-size:14px}
+@media(max-width:720px){main{padding:10px}#metrics{grid-template-columns:1fr 1fr}#overview{grid-template-columns:1fr}#metrics>div,article{padding:14px}button{font-size:14px;padding:10px}input{max-width:100%}}
+
+select{background:#193648;border:1px solid #467180;border-radius:9px;color:#edffff;padding:9px;font:inherit;max-width:100%}
+#political{position:relative;margin-top:12px;border-radius:14px;overflow:hidden;background:#10293c}
+#political img{display:block;width:100%}
+#pins button{position:absolute;transform:translate(-50%,-50%);background:#091820ec;color:#ebfcff;font-size:12px;border:1px solid #83e9ca;border-radius:6px;padding:4px 8px;white-space:nowrap;max-width:15%;overflow:hidden;text-overflow:ellipsis}
+#pins button.low{border-color:#ff8b76}#pins button.mid{border-color:#ffce76}#pins button.chosen{color:#10202c;background:#ffe4a3;z-index:1}
+#charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(375px,100%),1fr));gap:15px}
+#charts canvas{width:100%;display:block;background:#0b1c29;border-radius:12px}
+#charts p{color:#bceee4}#atlasAdmin article>a{float:right}
+@media(max-width:650px){#pins button{font-size:10px;padding:2px 3px}#atlasAdmin article>a{float:none;display:block}}

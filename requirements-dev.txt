@@ -1,0 +1,4 @@
+-r requirements.txt
+pytest>=8,<10
+
+simple-websocket>=1.1,<2

@@ -1,0 +1,23 @@
+*{box-sizing:border-box}body{background:#09141e;color:#edf6ff;font:16px/1.6 system-ui;margin:0}main{max-width:970px;margin:auto;padding:3vw}header,form{display:flex;align-items:center;flex-wrap:wrap;gap:14px}header{justify-content:space-between;letter-spacing:2px;margin:18px 0 34px}a,#status{color:#70edcd;text-decoration:none}article,section{padding:clamp(18px,4vw,48px);background:#101f2c;border:1px solid #253d50;border-radius:20px;margin:18px 0;overflow-wrap:anywhere}.hero{background:radial-gradient(circle at 93% 130%,#1d827a,transparent 48%),linear-gradient(125deg,#142c40,#0e2833)}h1{font-size:clamp(25px,5vw,52px);letter-spacing:-.04em;margin:16px 0}h2{font-size:19px;margin:0 0 14px}p{color:#adc2d2;margin:0}button,input{font:inherit;border:none;border-radius:9px;padding:10px 16px}button{background:#70edcd;color:#09221e;cursor:pointer;font-weight:600}input{background:#07141e;color:white;max-width:100%}#text{flex:1;min-width:180px}#hours{width:98px}#logs,#queue{white-space:pre-wrap;color:#acc6da;line-height:2;font:14px/2 monospace}#error{color:#ffb5a7}
+[hidden]{display:none!important}.alt{background:#263e51;color:#dbedff}#feedback{color:#ffb5a7}#exit{margin-top:16px}.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #253d50;flex-wrap:wrap}.row button{font-size:14px}#countries,#stats{color:#acceea}#auth input{flex:1;min-width:175px}
+
+#catalog{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px;margin:22px 0}
+#catalog section{display:flex;flex-direction:column;gap:12px;padding:18px;margin:0;background:#142b3c}
+#catalog button{margin-top:auto}button:disabled{opacity:.55;cursor:default}
+#result{color:#ffd69a;margin:15px 0}progress{width:100%;accent-color:#70edcd}summary{cursor:pointer;color:#70edcd;margin-top:24px}
+#active .row>div{flex:1;min-width:170px}#past{white-space:pre-line;color:#bcd3de}
+
+#city,#budget{display:block;width:100%;border-radius:14px;background:#0a1a29}
+#economy header{margin:0 0 16px}#health,#policyReply,#ecoResult{color:#70edcd}
+#stocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin-top:12px}
+#stocks div{background:#193149;padding:14px;border-radius:12px}
+#stocks strong{font-size:clamp(20px,3vw,29px);font-variant-numeric:tabular-nums}
+#economy h2{margin-top:30px}
+#economy input{width:112px}#economy form{margin:16px 0}
+#economy select{border:1px solid #37536a;background:#102842;color:#fff;padding:12px;border-radius:8px;font:inherit}
+#report,#offers{margin:10px 0;color:#acc6da}#estimate{color:#d5e7f2}
+@keyframes sail{from{transform:translateX(-104px)}to{transform:translateX(905px)}}
+@keyframes drive{to{transform:translateX(925px)}}
+@media(prefers-reduced-motion:no-preference){.ship{animation:sail 48s linear infinite;animation-delay:-16s}.car{animation:drive 12s linear infinite}}
+
+#memory{white-space:pre-wrap;max-height:420px;overflow:auto}

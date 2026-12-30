@@ -1,17 +1,20 @@
-from datetime import datetime
+from contextlib import contextmanager
 
 from flask_sqlalchemy import SQLAlchemy
-from models import Player, State, GameWorld, GameLog
+from sqlalchemy import text
 
- db = SQLAlchemy()
+db = SQLAlchemy()
 
-def init_db(app):
-    db.init_app(app)
-    db.create_all()
 
-    # Create default game world if it doesn't exist
-    game_world = GameWorld.query.first()
-    if not game_world:
-        game_world = GameWorld(name="Main World")
-        db.session.add(game_world)
+@contextmanager
+def transaction():
+    try:
+        # Serialize SQLite writers before reading the current world.
+        db.session.execute(text("BEGIN IMMEDIATE"))
+        yield
         db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+    finally:
+        db.session.remove()

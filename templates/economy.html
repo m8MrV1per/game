@@ -1,0 +1,35 @@
+<article id="economy" hidden>
+<header><strong>ПАНОРАМА СТОЛИЦЫ</strong><span id="health"></span></header>
+<svg id="city" viewBox="0 0 900 252" role="img" aria-label="Город у залива. Промышленная зона и дороги растут вместе с государством">
+<defs>
+<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#173669"/><stop offset="1" stop-color="#ffb787"/></linearGradient>
+<linearGradient id="bay" x2="0" y2="1"><stop stop-color="#347897"/><stop offset="1" stop-color="#102842"/></linearGradient>
+<pattern id="windows" width="12" height="13" patternUnits="userSpaceOnUse"><rect width="6" height="5" fill="#ffd68a"/></pattern>
+</defs>
+<rect width="900" height="210" fill="url(#sky)"/>
+<circle cx="635" cy="112" r="85" fill="#ffdb9c" opacity=".14"/><circle cx="635" cy="112" r="53" fill="#ffdd9b"/>
+<path fill="#626188" d="M0 110L120 38 213 98 322 65 487 133 554 110 670 135 820 41 900 92V205H0Z"/>
+<path fill="#354569" d="M0 130L90 91 265 155 450 90 690 170 858 101 900 119V204H0Z"/>
+<g id="skyline"></g><g id="industry"></g>
+<path fill="#0c2036" d="M0 181H900V202H0Z"/>
+<g id="highway"></g>
+<rect y="202" width="900" height="50" fill="url(#bay)"/>
+<path stroke="#fdd993" opacity=".65" stroke-width="3" d="M572 207h125m-116 6h90m-62 7h66m-82 6h41m-20 8h46m-55 7h23"/>
+<g class="ship"><path d="M40 221h61l-11 9H49Z" fill="#0a2033"/><path d="M52 220v-8h14v8m5 0v-5h18v5" fill="#ffc177"/></g>
+</svg>
+<div id="stocks"></div>
+<h2>Казна · последние 30 дней</h2>
+<svg id="budget" viewBox="0 0 800 125" role="img" aria-label="Остаток в казне на конец каждого дня"></svg>
+<p id="report"></p>
+<h2>Бюджет на день</h2><p id="estimate"></p>
+<form id="policy"><label>Налог, % <input required name="tax" type="number" min="5" max="40"></label>
+<label>Инвестиции <input required name="investment" type="number" min="0" max="300"></label>
+<button>Применить</button></form>
+<p role="status" id="policyReply"></p><p>Налог выше 20% снижает выпуск. Каждые 100 вложенных монет дают +1% к производительности, максимум +50%.</p>
+<h2>Торговая площадь</h2>
+<form id="sale"><select name="resource" aria-label="Ресурс"><option value="food">Еда</option><option value="goods">Товары</option></select>
+<label>Количество <input required name="quantity" type="number" min="1" max="10000" value="10"></label>
+<label>Цена лота <input required name="price" type="number" min="1" max="1000000" value="100"></label>
+<button>Продать</button></form>
+<div id="offers"></div>
+<p id="ecoResult" role="status"></p></article>

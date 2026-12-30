@@ -1,23 +1,196 @@
-from flask import Blueprint, request, jsonify
-from database import db
-from models import Player, GameTime
-from game_time import GameTime
+import secrets
+import time
 
-admin = Blueprint('admin', __name__)
+from flask import (
+    Blueprint,
+    abort,
+    current_app,
+    redirect,
+    render_template,
+    request,
+    session,
+)
+from werkzeug.security import check_password_hash
 
-@admin.route('/pause', methods=['POST'])
-def pause_game():
-    game_time = GameTime.query.first()
-    game_time.pause()
-    return jsonify({"status": "paused"})
+from core.game_engine import tick
+from core.world_state import snapshot
+from services.admin_service import set_pause
+from services.event_service import schedule
 
-@admin.route('/resume', methods=['POST'])
-def resume_game():
-    game_time = GameTime.query.first()
-    game_time.resume()
-    return jsonify({"status": "resumed"})
+admin = Blueprint("admin", __name__, url_prefix="/admin")
 
-@admin.route('/time', methods=['GET'])
-def get_time():
-    game_time = GameTime.query.first()
-    return jsonify({"time": game_time.world.time, "paused": game_time.is_paused})
+
+@admin.before_request
+def protect():
+    if request.remote_addr not in ("127.0.0.1", "::1"):
+        abort(403)
+    if request.method == "POST":
+        token = request.headers.get("X-CSRF") or request.form.get("csrf", "")
+        if not token or not secrets.compare_digest(
+            token.encode(), session.get("csrf", "").encode()
+        ):
+            abort(403)
+    if request.endpoint != "admin.login" and not session.get("admin"):
+        if request.endpoint == "admin.panel":
+            return redirect("/admin/login")
+        abort(403)
+
+
+@admin.route("/login", methods=["GET", "POST"])
+def login():
+    session.setdefault("csrf", secrets.token_hex())
+    if request.method == "GET":
+        return render_template("admin_login.html")
+    failures = current_app.extensions.setdefault("attempts", {})
+    now = time.monotonic()
+    key = request.remote_addr
+    recent = [t for t in failures.get(key, []) if now - t < 60]
+    if len(recent) >= 5:
+        return "Повторите вход через минуту", 429
+    failures[key] = recent + [now]
+    hashed = current_app.config["ADMIN_HASH"]
+    if not hashed or not check_password_hash(hashed, request.form.get("password", "")):
+        return render_template("admin_login.html", error=True), 403
+    failures.pop(key, None)
+    session.clear()
+    session.permanent = True
+    session.update(admin=True, csrf=secrets.token_hex())
+    return redirect("/admin/")
+
+
+@admin.get("/")
+def panel():
+    from services.control import SCENARIOS, EVENTS, SPEEDS
+    return render_template("admin.html", presets=SCENARIOS, effects=EVENTS, speeds=SPEEDS)
+
+
+@admin.get("/state")
+def state():
+    from database import db
+    from models import GameWorld, Intelligence, ScheduledEvent, State
+    from realtime import roster
+    from services.economy import forecast
+
+    from services.society import report, Record
+    from game_time import calendar
+
+    from services.control import rules, trends
+    config = rules()
+    civic = report()
+    public = Record.query.order_by(Record.id.desc()).limit(25).all()
+    manager = current_app.extensions.get("advisor")
+    notices = (
+        ScheduledEvent.query.filter_by(status="pending").filter(ScheduledEvent.kind.in_(("notice","phenomenon")))
+        .order_by(ScheduledEvent.due_us)
+        .limit(50)
+    )
+    return dict(
+        snapshot(True),
+        speed=config.speed, living=config.living, scenario=config.scenario, trends=trends(),
+        players=roster(),
+        society={key:civic[key] for key in ("table","info","day","stats","gini","deadline","project","season")},
+        timeline=[dict(day=r.day+1, text=r.body) for r in public],
+        slots=db.session.get(GameWorld, 1).slots,
+        notices=[dict(id=e.id, due=calendar(e.due_us), body=e.payload.get("message", "")) for e in notices],
+        economies=[
+            dict(
+                name=s.name,
+                population=s.population,
+                balance=s.treasury,
+                food=s.food,
+                goods=s.goods,
+                stability=s.stability,
+                net=forecast(s)["net"],
+            )
+            for s in State.query.all()
+        ],
+        intelligence=db.session.get(Intelligence, 1).memory,
+        model=manager.status if manager else "Автономно",
+    )
+
+
+@admin.get("/history.csv")
+def history_csv():
+    from services.control import export
+    return export()
+
+
+@admin.post("/<action>")
+def command(action):
+    if action == "logout":
+        session.clear()
+        return redirect("/")
+    if action=="backup":
+        from services.control import backup
+        return {"ok":True,"message":"Копия сохранена в instance/backups/"+backup()}
+    if action in ("speed","scenario","living","phenomenon"):
+        from services.control import change
+        data=request.get_json()
+        tick(lambda w:change(w,action,data))
+    elif action in ("pause", "resume"):
+        tick(lambda w: set_pause(w, action == "pause"))
+    elif action in ("ban", "unban"):
+        from database import db
+        from models import Player
+        from realtime import disconnect_player
+        from services.event_service import log
+
+        data = request.get_json()
+        if (
+            not isinstance(data, dict)
+            or type(data.get("id")) is not int
+            or not 0 < data["id"] < 2**63
+        ):
+            abort(400)
+
+        def change(world):
+            player = db.session.get(Player, data["id"])
+            if not player:
+                abort(404)
+            player.banned = action == "ban"
+            log(f"{action} • {player.name}")
+
+        tick(change)
+        if action == "ban":
+            disconnect_player(data["id"])
+    elif action in ("slots", "withdraw"):
+        from database import db
+        from models import ScheduledEvent, State, utc
+        from services.event_service import log
+        from services.projects import fill
+
+        data = request.get_json()
+        if not isinstance(data, dict) or type(data.get("value")) is not int:
+            abort(400)
+        value = data["value"]
+
+        def update(world):
+            if action == "slots":
+                if not 1 <= value <= 5:
+                    abort(400)
+                world.slots = value
+                for country in State.query.all():
+                    fill(country.id, world.game_us)
+                log(f"Параллельные проекты • {value}")
+            else:
+                if not 0 < value < 2**63:
+                    abort(400)
+                event = db.session.get(ScheduledEvent, value)
+                if not event or event.kind not in ("notice","phenomenon") or event.status != "pending":
+                    abort(409)
+                event.status = "cancelled"
+                event.processed_at = utc()
+                log(f"Отменено объявление #{value}")
+
+        tick(update)
+    elif action == "notice":
+        data = request.get_json()
+        if not isinstance(data, dict):
+            abort(400)
+        try:
+            tick(lambda w: schedule(w, data.get("message"), data.get("hours")))
+        except ValueError as exc:
+            return {"error": str(exc)}, 400
+    else:
+        abort(404)
+    return {"ok": True}

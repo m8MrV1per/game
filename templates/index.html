@@ -1,91 +1,18 @@
-<!DOCTYPE html>
-<html lang="ru">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Битва за очки</title>
-    <style>
-        body { font-family: system-ui, sans-serif; background: #121212; color: white; text-align: center; padding: 20px; margin: 0; }
-        .box { max-width: 400px; margin: 0 auto; background: #1e1e1e; padding: 20px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
-        input { padding: 12px; font-size: 16px; border-radius: 8px; border: none; width: 80%; margin-bottom: 10px; }
-        button { padding: 12px 24px; font-size: 16px; border-radius: 8px; border: none; background: #007bff; color: white; cursor: pointer; font-weight: bold; }
-        button:active { transform: scale(0.96); }
-        #click-btn { width: 200px; height: 200px; border-radius: 50%; font-size: 24px; background: linear-gradient(145deg, #ff4b2b, #ff416c); margin: 20px auto; display: block; box-shadow: 0 10px 25px rgba(255, 65, 108, 0.4); }
-        #click-btn:disabled { background: #555; box-shadow: none; cursor: not-allowed; }
-        .announcement { background: #2c2c2c; padding: 10px; border-radius: 8px; margin-bottom: 15px; color: #ffd700; font-size: 14px; }
-        ul { list-style: none; padding: 0; text-align: left; }
-        li { padding: 8px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; }
-    </style>
-</head>
-<body>
-    <div class="box">
-        <div id="announcement" class="announcement">Загрузка...</div>
-        
-        <div id="login-screen">
-            <h2>Вход в игру</h2>
-            <input type="text" id="username" placeholder="Твоё имя и фамилия" maxlength="20">
-            <br>
-            <button onclick="joinGame()">Войти</button>
-        </div>
-
-        <div id="game-screen" style="display: none;">
-            <h3 id="player-title">Игрок</h3>
-            <div style="font-size: 48px; font-weight: bold;" id="score">0</div>
-            <button id="click-btn" onclick="sendClick()">ЖМИ!</button>
-            <p id="status-msg" style="color: #ff6b6b; height: 20px;"></p>
-            
-            <h4>Топ-5 класса:</h4>
-            <ul id="leaderboard"></ul>
-        </div>
-    </div>
-
-    <script>
-        let currentUser = "";
-
-        async function joinGame() {
-            const name = document.getElementById('username').value.trim();
-            if (!name) return;
-            const res = await fetch('/api/join', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name})
-            });
-            if (res.ok) {
-                currentUser = name;
-                document.getElementById('login-screen').style.display = 'none';
-                document.getElementById('game-screen').style.display = 'block';
-                document.getElementById('player-title').innerText = name;
-            }
-        }
-
-        async function sendClick() {
-            const res = await fetch('/api/click', {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name: currentUser})
-            });
-            const data = await res.json();
-            if (res.ok) {
-                document.getElementById('score').innerText = data.score;
-                document.getElementById('status-msg').innerText = "";
-            } else {
-                document.getElementById('status-msg').innerText = data.error;
-            }
-        }
-
-        setInterval(async () => {
-            const res = await fetch('/api/state');
-            const data = await res.json();
-            document.getElementById('announcement').innerText = "📢 " + data.game_state.announcement;
-            
-            const btn = document.getElementById('click-btn');
-            if (btn) btn.disabled = data.game_state.status !== 'active';
-
-            const lb = document.getElementById('leaderboard');
-            lb.innerHTML = data.leaderboard.slice(0, 5).map((p, i) => 
-                `<li><span>${i+1}. ${p.name} ${p.banned ? '🚫' : ''}</span> <b>${p.score}</b></li>`
-            ).join('');
-        }, 1000);
-    </script>
-</body>
-</html>
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/static/world.svg"><title>World Simulation</title><link rel="stylesheet" href="/static/style.css">
+{% if request.endpoint == 'routes.index' %}<link rel="stylesheet" href="/static/atlas.css"><link rel="stylesheet" href="/static/strategy.css"><link rel="stylesheet" href="/static/atlas-ui.css">{% endif %}
+{% if request.blueprint == 'admin' %}<link rel="stylesheet" href="/static/console.css">{% endif %}
+<body><main><header><strong class="brand"><img src="/static/world.svg" width="30" height="30" alt=""> WORLD SIMULATION</strong>{% if request.endpoint == 'routes.index' %}<div id="signal" hidden role="status"></div><div id="topTime">Синхронизация…</div>{% endif %}{% block nav %}{% if config.DEMO %}{% if config.ADMIN_HASH %}<a href="/admin/">Админка ↗</a>{% endif %}<form id="sample" method="post" action="/sample/select">
+<input type="hidden" name="csrf" value="{{ session.csrf }}">
+<label>ДЕМО <select name="region" aria-label="Страна для демонстрации">{% for i,name in sample_countries.items() %}<option value="{{i}}" {% if session.player_id==i+1 %}selected{% endif %}>{{name}}</option>{% endfor %}</select></label>
+<button>Сменить страну</button><button name="finish" value="yes" class="alt">Завершить демо</button></form>{% elif request.remote_addr in ['127.0.0.1','::1'] %}<a href="/admin/">Админка ↗</a>{% endif %}{% endblock %}</header>
+{% block body %}
+{% if request.endpoint == 'routes.index' %}{% include 'atlas.html' %}{% endif %}
+<section class="hero"><div id="status">Синхронизация…</div>
+<h1 id="clock">Мировое время</h1>
+<p>1 реальная минута = 1 игровой день</p></section>
+<article><h2>Сводка мира</h2><p id="message"></p></article>
+<script defer src="/static/world.js"></script>
+{% if request.endpoint == 'routes.index' %}{% include 'player.html' %}{% endif %}
+{% endblock %}</main></body></html>

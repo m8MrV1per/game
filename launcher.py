@@ -9,17 +9,20 @@ def main():
     for stream in (sys.stdout,sys.stderr):
         stream.reconfigure(errors="replace")
     print("\n  WORLD 2027   /   WORLD SIMULATION\n")
-    print("  1   Обычная игра на этом компьютере")
+    from importlib.util import find_spec
+    personal=find_spec("personal_verifiers") is not None
+    if not personal:
+        print("  1   Обычная игра на этом компьютере")
     print("  2   Сервер для гостей в домашней сети")
     print("  3   Репетиция · 6 виртуальных гостей")
     print("  4   Репетиция · 10 виртуальных гостей\n")
-    mode=input("Ваш выбор (1, 2, 3 или 4) > ").strip()
+    mode=input("Ваш выбор (Enter — сервер для гостей) > ").strip() or "2"
     if mode in ("3","4"):
         os.environ["WORLD_CAST"]="10" if mode=="4" else "6"
         os.environ["WORLD_REHEARSAL"]="1"
         import demo_world
         demo_world.main()
-    elif mode in ("1","2"):
+    elif mode=="2" or (mode=="1" and not personal):
         os.environ["WORLD_LAN"]="1" if mode=="2" else "0"
         import app
         app.main()

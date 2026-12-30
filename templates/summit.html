@@ -4,9 +4,9 @@
 <body data-kind="{{kind}}" data-token="{{session.csrf}}" data-host="{{1 if manager else 0}}">
 {% if kind=="display" %}<canvas id="village"></canvas><div id="welcome" hidden></div>{% endif %}<canvas id="sky"></canvas>
 <header><b>✧ WORLD <i>2027</i></b><span id="clock"></span><button id="fx">Снег ✓</button><button id="audio">Звук выкл.</button></header>
-<main>{% if kind=="host" and session.admin and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="alert" role="status"></div>
+<main>{% if kind=="host" and (session.admin or config.OWNER_CODES) and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="alert" role="status"></div>
 {% if kind=="host" and manager %}
-<div class="bar"><button id="enable">Включить саммит</button><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button>{% if not session.admin %}<a href="/display" target="_blank">ТВ ↗</a>{% endif %}</div>
+<div class="bar"><button id="enable">Включить саммит</button><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button>{% if not session.admin and not config.OWNER_CODES %}<a href="/display" target="_blank">ТВ ↗</a>{% endif %}</div>
 {% if not config.DEMO %}<section><small>РЕГИСТРАЦИЯ · ПО ОДНОМУ ГОСТЮ</small>
 <h2>Приглашение на телевизоре</h2>
 <details><summary>Подключить отдельный телевизор по Wi-Fi</summary><p>На телевизоре откройте /display по адресу из окна сервера. Введите здесь 6 знаков с его экрана. Для HDMI этот шаг не нужен.</p><input id="tvCode" maxlength="6" placeholder="Код экрана"><button id="linkTV">Подключить экран</button></details>
@@ -18,7 +18,7 @@
 <section><h2>Пульт ведущего</h2><div id="overview"></div>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>
-{% if session.admin %}<fieldset id="security"><legend>Доверенное устройство</legend>
+{% if config.OWNER_CODES %}<p id="ownerStatus"></p><details><summary>Журнал входов</summary><div id="ownerLog"></div></details>{% elif session.admin %}<fieldset id="security"><legend>Доверенное устройство</legend>
 <p id="trustStatus"></p><button id="pair">Подключить телефон ведущего</button>
 <button id="revoke">Отозвать доступ</button><div id="private"></div>
 <form id="confirmDevice" hidden><label id="pendingPhone" for="devicePin"></label>

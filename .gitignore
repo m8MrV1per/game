@@ -10,3 +10,6 @@ instance/
 *.db-journal
 *.db-shm
 *.db-wal
+
+personal_verifiers.py
+Personal-World2027.txt

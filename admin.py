@@ -14,7 +14,7 @@ from werkzeug.security import check_password_hash
 
 from core.game_engine import tick
 from core.world_state import snapshot
-from services import device
+from services import device, owner
 from services.admin_service import set_pause
 from services.event_service import schedule
 
@@ -23,6 +23,25 @@ admin = Blueprint("admin", __name__, url_prefix="/admin")
 
 @admin.before_request
 def protect():
+    if owner.enabled():
+        if request.method=="POST":
+            token=request.headers.get("X-CSRF") or request.form.get("csrf","")
+            if not token or not secrets.compare_digest(token.encode(),session.get("csrf","").encode()):
+                abort(403)
+        if request.endpoint=="admin.login":
+            if request.method=="GET":
+                return redirect("/admin/")
+            if owner.authorize(request.form.get("owner_code","")):
+                return redirect("/admin/")
+            return render_template("phone_login.html",error=True),403
+        if not device.trusted():
+            if request.endpoint!="admin.panel":
+                abort(403)
+            from summit import addresses
+            session.setdefault("csrf",secrets.token_hex())
+            urls=[url for url in addresses() if "127.0.0.1" not in url] if owner.local() else []
+            return render_template("phone_login.html",urls=urls,local=owner.local())
+        return
     if request.remote_addr not in ("127.0.0.1", "::1"):
         if request.endpoint=="admin.panel" and request.method=="GET" and not request.args.get("tab"):
             from summit import host, host_panel
@@ -133,6 +152,10 @@ def history_csv():
 @admin.post("/<action>")
 def command(action):
     if action == "logout":
+        if owner.enabled():
+            device.revoke()
+            session.clear()
+            return redirect("/admin/")
         if request.form.get("all_devices")=="yes":
             device.revoke()
         device.store()["desktop"]=secrets.token_urlsafe(32)

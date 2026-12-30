@@ -1,0 +1,20 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Организатор · WORLD 2027</title>
+<link rel="stylesheet" href="/static/winter.css">
+<body><main><section><small>WORLD 2027 · ОРГАНИЗАТОР</small>
+{% if urls %}
+<h1>Вход с телефона</h1>
+<p>Подключитесь к той же сети и откройте страницу на телефоне. Личный код вводите только там.</p>
+{% for url in urls %}<img src="/winter/qr?organizer=1&amp;i={{loop.index0}}" alt="Адрес входа"><p>{{url}}/admin/</p>{% endfor %}
+<a href="/display">Открыть телевизор</a>
+{% elif local %}
+<h1>Подключите компьютер к домашней сети</h1><p>Обновите страницу после подключения.</p>
+{% else %}
+<h1>Личный вход</h1>
+<p>Введите одну свободную строку из личной карточки. Срок доступа в этом браузере — 12 часов.</p>
+<form action="/admin/" method="post" autocomplete="off">
+<input type="hidden" name="csrf" value="{{ session.csrf }}">
+<label>Одноразовый код <input type="password" inputmode="numeric" name="owner_code" maxlength="24" autocapitalize="off" autocomplete="one-time-code" placeholder="20 цифр" required></label>
+<button>Открыть пульт</button></form>
+{% if error %}<p role="alert">Код не принят или уже использован.</p>{% endif %}
+<p>Не вводите здесь пароль телефона или код из СМС. Вход с другого устройства отключит прежний телефон.</p>
+{% endif %}</section></main></body></html>

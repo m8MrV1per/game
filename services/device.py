@@ -17,6 +17,9 @@ def init(app):
     path = None if app.testing or app.config.get("DEMO") else Path(app.instance_path) / "organizer.json"
     if app.testing and app.config.get("DEVICE_TEST_FILE"):
         path=Path(app.config["DEVICE_TEST_FILE"])
+    if app.config.get("OWNER_CODES"):
+        label=hashlib.sha256("".join(app.config["OWNER_CODES"]).encode()).hexdigest()[:24]
+        path=Path(app.config.get("OWNER_HOME") or app.instance_path)/("phone-"+label+".json")
     device = None
     if path and path.is_file():
         try:

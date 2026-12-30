@@ -15,7 +15,7 @@ from core.game_engine import tick
 from database import db
 from models import State,Player,GameWorld
 from services.identity import valid_name
-from services import device
+from services import device, owner
 from services import winter as w
 from players import identify
 from threading import Lock
@@ -31,6 +31,8 @@ def local():
 
 
 def host():
+    if owner.enabled():
+        return device.trusted()
     return (local() and session.get("admin")) or device.trusted()
 
 
@@ -105,6 +107,9 @@ def page():
 @summit.get("/winter/qr")
 def qr():
     path="/summit"
+    if request.args.get("organizer"):
+        require(owner.enabled() and owner.local(),403)
+        path="/admin/"
     if request.args.get("invite"):
         item=active_ticket()
         require(tv_allowed() and item and item[3]==request.args["invite"],403)
@@ -128,6 +133,7 @@ def qr_image(path,index):
 
 @summit.post("/winter/pair")
 def pair():
+    require(not owner.enabled(),403)
     csrf()
     body=request.get_json()
     require(isinstance(body,dict),400)
@@ -197,7 +203,7 @@ def state():
         data.update(awards=w.awards(d),missions=[p["name"]+" · "+p["mission"] for p in d["people"].values() if p["done"]],
                     news=d["news"],history=[public(e) for e in d["history"]])
     if admin:
-        if local() and session.get("admin"):
+        if owner.enabled() or (local() and session.get("admin")):
             data["device"]=device.status()
         data.update(auto=d.get("auto",True),online=[k for k in d["people"] if stamp-seen.get(k,-100)<15],
                     tvReady=stamp-seen.get("tv",-100)<8,soundReady=stamp-seen.get("sound",-100)<4)
@@ -325,6 +331,7 @@ def manage():
     a=b.get("action")
     v=b.get("value")
     if a in ("pair","confirm-device","revoke"):
+        require(not owner.enabled(),403)
         require(local() and session.get("admin"),403)
         if a=="pair":
             device.issue()

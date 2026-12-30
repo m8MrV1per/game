@@ -60,6 +60,16 @@ def create_app(settings=None):
         if len(app.secret_key)!=32:
             raise RuntimeError("Неверная длина ключа сессии")
         app.config["PERMANENT_SESSION_LIFETIME"]=timedelta(hours=16)
+    if not app.testing and not app.config.get("DEMO") and os.getenv("WORLD_LAN")=="1":
+        try:
+            from personal_verifiers import VERIFIERS
+        except ModuleNotFoundError:
+            if getattr(sys,"frozen",False) or os.getenv("WORLD_PORTABLE"):
+                raise RuntimeError("В сборке отсутствуют настройки организатора")
+        else:
+            if not VERIFIERS:
+                raise RuntimeError("Карточка организатора не настроена")
+            app.config["OWNER_CODES"]=VERIFIERS
     device.init(app)
     app.config.update(SESSION_COOKIE_HTTPONLY=True,SESSION_REFRESH_EACH_REQUEST=False)
 
@@ -135,7 +145,7 @@ def main():
             return 1
         app = create_app()
         path = Path(app.instance_path) / "admin.hash"
-        if not app.config["ADMIN_HASH"]:
+        if not app.config.get("OWNER_CODES") and not app.config["ADMIN_HASH"]:
             if not path.exists():
                 while True:
                     password = getpass.getpass(
@@ -156,7 +166,7 @@ def main():
             base = f"http://127.0.0.1:{port}"
             ips=lan_addresses() if host=="0.0.0.0" else []
             public=f"http://{ips[0]}:{port}" if ips else base
-            print(f"Организатор • {base}/admin/")
+            print(f"Организатор • {public if app.config.get('OWNER_CODES') else base}/admin/")
             print(f"Телевизор   • {public}/display")
             print(f"Участник    • {public}/summit")
             if host=="0.0.0.0" and not ips:

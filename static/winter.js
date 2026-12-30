@@ -98,6 +98,10 @@ if(kind==='summit'){
  };
 }
 function hostUI(d){
+ if($('ownerStatus')&&d.device){
+  $('ownerStatus').textContent='Личный доступ до '+d.device.until+' · после отключения понадобится новый код';
+  $('ownerLog').replaceChildren(...d.device.audit.map(t=>el('p',t)));
+ }
  if($('security')&&d.device){
   const v=d.device;
   $('trustStatus').textContent=v.ip?'Доверенный телефон · '+v.ip+' · до '+v.until:'Доверенных телефонов нет';

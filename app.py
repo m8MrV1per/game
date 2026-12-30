@@ -62,7 +62,12 @@ def create_app(settings=None):
         app.config["PERMANENT_SESSION_LIFETIME"]=timedelta(hours=16)
     if not app.testing and not app.config.get("DEMO") and os.getenv("WORLD_LAN")=="1":
         try:
-            from personal_verifiers import VERIFIERS
+            from importlib.util import find_spec
+            if find_spec("password_verifier") is not None:
+                from password_verifier import VERIFIERS
+                app.config["OWNER_PASSWORD"]=True
+            else:
+                from personal_verifiers import VERIFIERS
         except ModuleNotFoundError:
             if getattr(sys,"frozen",False) or os.getenv("WORLD_PORTABLE"):
                 raise RuntimeError("В сборке отсутствуют настройки организатора")

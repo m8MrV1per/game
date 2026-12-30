@@ -10,6 +10,11 @@ def main():
         stream.reconfigure(errors="replace")
     print("\n  WORLD 2027   /   WORLD SIMULATION\n")
     from importlib.util import find_spec
+    if find_spec("password_verifier") is not None:
+        os.environ["WORLD_LAN"]="1"
+        import app
+        app.main()
+        return
     personal=find_spec("personal_verifiers") is not None
     if not personal:
         print("  1   Обычная игра на этом компьютере")

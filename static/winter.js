@@ -99,7 +99,7 @@ if(kind==='summit'){
 }
 function hostUI(d){
  if($('ownerStatus')&&d.device){
-  $('ownerStatus').textContent='Личный доступ до '+d.device.until+' · после отключения понадобится новый код';
+  $('ownerStatus').textContent='Личный доступ до '+d.device.until+' · после отключения потребуется войти снова';
   $('ownerLog').replaceChildren(...d.device.audit.map(t=>el('p',t)));
  }
  if($('security')&&d.device){

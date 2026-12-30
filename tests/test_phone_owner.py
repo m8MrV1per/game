@@ -42,3 +42,20 @@ def test_phone_only(settings,tmp_path):
     assert other.post("/winter/manage",json={"action":"enable","value":True}).status_code==200
     assert other.post("/admin/logout").status_code==302
     assert other.get("/admin/state").status_code==403
+
+
+def test_repeat_password(settings,tmp_path):
+    password="Снег и свет - 2077!"
+    settings.update(OWNER_CODES=[generate_password_hash(password)],OWNER_PASSWORD=True,OWNER_HOME=tmp_path)
+    app=create_app(settings)
+    pc=phone(app,"127.0.0.1")
+    assert pc.post("/admin/",data={"owner_code":password}).status_code==403
+    a=phone(app)
+    b=phone(app,"192.0.2.78")
+    assert a.post("/admin/",data={"owner_code":"incorrect password"}).status_code==403
+    assert a.post("/admin/",data={"owner_code":password}).status_code==302
+    assert a.get("/admin/state").status_code==200
+    assert b.post("/admin/",data={"owner_code":password}).status_code==302
+    assert a.get("/admin/state").status_code==403
+    assert b.get("/admin/state").status_code==200
+    assert not list(tmp_path.glob("used-*"))

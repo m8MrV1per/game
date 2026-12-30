@@ -55,6 +55,10 @@ def options(r, actor):
 
 
 def dispatch(s, world, data):
+    from services.winter import Festival
+    festival=db.session.get(Festival,1)
+    if festival and festival.data["enabled"] and data.get("kind") in ("war","attack"):
+        return {"error":"На саммите действует праздничное перемирие"},409
     if set(data) != {"target", "kind", "key", "body"}:
         return {"error": "Неверный формат"}, 400
     target, kind, key, body = (data[k] for k in ("target", "kind", "key", "body"))
@@ -176,6 +180,9 @@ def deliver(event):
     }[k]
     from services.society import record
     from game_time import DAY
+    if k in ("accept","aid"):
+        from services.winter import diplomacy
+        diplomacy(a,k,prefix+message)
     record(m.due//DAY,k,a,prefix+message+(" · "+LABEL[r.status] if k=="accept" else ""))
     publish(
         m.due,

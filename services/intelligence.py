@@ -165,6 +165,10 @@ def act(mem, states, day, choice, source):
 
 
 def advance_ai(states, day):
+    from services.winter import Festival
+    festival=db.session.get(Festival,1)
+    if festival and festival.data["enabled"]:
+        return
     if not states:
         return
     row = db.session.get(Intelligence, 1)

@@ -128,7 +128,16 @@ def command(action):
         data=request.get_json()
         tick(lambda w:change(w,action,data))
     elif action in ("pause", "resume"):
-        tick(lambda w: set_pause(w, action == "pause"))
+        from services import winter
+        def toggle(world):
+            d=winter.read()
+            if d["enabled"]:
+                d["mode"]=2 if action=="pause" else 0
+                winter.sync(d,world,winter.now())
+                winter.save(d)
+            else:
+                set_pause(world, action=="pause")
+        tick(toggle)
     elif action in ("ban", "unban"):
         from database import db
         from models import Player

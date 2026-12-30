@@ -2,6 +2,7 @@ import getpass
 import os
 import socket
 from pathlib import Path
+from datetime import timedelta
 
 from flask import Flask
 from werkzeug.security import generate_password_hash
@@ -15,13 +16,33 @@ from migrations import migrate
 from players import players
 from realtime import init_realtime
 from routes import routes
+from summit import summit
 
 
 def create_app(settings=None):
-    app = Flask(__name__)
+    import sys
+    if getattr(sys,"frozen",False):
+        home=Path(os.environ["LOCALAPPDATA"])/"WorldSimulation"/"instance"
+        home.mkdir(parents=True,exist_ok=True)
+        app=Flask(__name__,root_path=sys._MEIPASS,instance_path=str(home))
+    else:
+        app = Flask(__name__)
+    app.register_blueprint(summit)
     app.json.sort_keys = False
     app.config.from_object(Config)
     app.config.update(settings or {})
+    if not app.testing and not app.config.get("DEMO"):
+        import secrets
+        home=Path(app.instance_path)
+        home.mkdir(parents=True,exist_ok=True)
+        key=home/"session.key"
+        if not key.exists():
+            with key.open("xb") as f:
+                f.write(secrets.token_bytes(32))
+        app.secret_key=key.read_bytes()
+        if len(app.secret_key)!=32:
+            raise RuntimeError("Неверная длина ключа сессии")
+        app.config["PERMANENT_SESSION_LIFETIME"]=timedelta(hours=16)
     db.init_app(app)
     app.register_blueprint(routes)
     app.register_blueprint(admin)
@@ -101,6 +122,9 @@ def main():
                 "World Simulation  http://127.0.0.1:5000/   Ctrl+C для остановки",
                 flush=True,
             )
+            if getattr(__import__("sys"),"frozen",False):
+                import webbrowser
+                webbrowser.open("http://127.0.0.1:5000/admin/" if host=="0.0.0.0" else "http://127.0.0.1:5000/")
             try:
                 server.serve_forever()
             finally:

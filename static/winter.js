@@ -1,0 +1,199 @@
+const $=id=>document.getElementById(id),kind=document.body.dataset.kind,admin=kind==='host'&&document.body.dataset.host==='1',tv=kind==='display';
+let data,delta=0,first=true,last='',pending=false,busy=false,alertTimer,lesson=0,source=0;
+const el=(tag,txt='',cls='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
+function button(txt,fn){const b=el('button',txt);b.onclick=fn;return b}
+function alertUser(t){$('alert').textContent=t;clearTimeout(alertTimer);alertTimer=setTimeout(()=>$('alert').textContent='',4300)}
+async function post(path,body){
+ if(busy){await new Promise(r=>setTimeout(r,90));return post(path,body)}
+ busy=true;
+ try{
+  const r=await fetch('/winter/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':document.body.dataset.token},body:JSON.stringify(body)});
+  if(!r.ok)throw Error(r.status===403?'Нужен повторный вход.':r.status===400?'Проверьте поля и длину текста.':'Действие недоступно. Проверьте режим, очередь и участников.');
+  if(path==='join'||path==='pair'){location.replace('/'+kind);return}
+  last='';await refresh();return true;
+ }catch(e){alertUser(e.message)}finally{busy=false}
+}
+const act=(action,value,extra={})=>post('manage',{action,value,...extra});
+const line=(name,...controls)=>{const row=el('div','','row');row.append(el('span',name),...controls);return row};
+if(admin){
+ $('enable').onclick=()=>act('enable',!data.enabled);
+ $('stopEvent').onclick=()=>act('end',data.event?.id);
+ document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(+b.dataset.mode!==5||confirm('Завершить вечер и показать результаты?'))act('mode',+b.dataset.mode)});
+ document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>act(b.dataset.do));
+ document.querySelectorAll('[data-santa]').forEach(b=>b.onclick=()=>act('santa',b.dataset.santa));
+ document.querySelectorAll('[data-msg]').forEach(b=>b.onclick=()=>act(b.dataset.msg,$('message').value));
+ $('template').onchange=()=>$('custom').hidden=$('template').value!=='-1';
+ for(const id of ['start','queue'])$(id).onclick=()=>act(id,+$('template').value,{minutes:+$('minutes').value,title:$('title').value,body:$('body').value,room:$('room').checked,first:$('first').value,second:$('second').value});
+ $('role').onchange=()=>act('role',+$('role').value);
+ $('screen').onchange=()=>act('screen',$('screen').value);
+ $('zone').onclick=()=>act('clock',+$('offset').value);
+ $('setInterval').onclick=()=>act('interval',+$('interval').value);
+ $('copy').onclick=()=>$('message').value=$('draft').textContent;
+ $('midnight').onclick=()=>{if(confirm('Выдать всем подарки сейчас? Это действие однократное.'))act('midnight')};
+ if($('pair'))$('pair').onclick=async()=>{
+  if(await act('pair')){
+    const qr=el('img');qr.src='/winter/qr?host=1&i='+source+'&t='+Date.now();
+    $('private').replaceChildren('Личный доступ на 12 часов. Сканируйте сами в течение двух минут. Новый код отключает предыдущий телефон.',qr);
+    setTimeout(()=>$('private').replaceChildren(),120000);
+  }
+ };
+}
+if($('pairing')&&location.hash){const code=location.hash.slice(1);history.replaceState(null,'','/host');post('pair',{code})}
+if(kind==='summit'){
+ $('enter').onclick=()=>post('join',{name:$('name').value,flag:$('flag').value,color:$('color').value});
+ $('send').onclick=()=>post('play',{action:'gift',message:$('note').value,card:$('card').value,goods:+$('goods').value});
+ $('teach').onclick=()=>{
+  const steps=['1 / 3 · Возьмите флаг и представьте страну за столом.','2 / 3 · Голосуйте одним касанием. В заданиях за столом телефон не нужен, ведущий отметит участие.','3 / 3 · Собирайте звёзды вместе, отправьте открытку Тайного Санты и возвращайтесь к беседе.'];
+  $('lesson').textContent=steps[lesson++%3];$('teach').textContent=lesson%3?'Дальше':'Повторить';
+ };
+}
+function hostUI(d){
+ $('enable').textContent=d.enabled?'Отключить сезон':'Включить саммит';
+ $('overview').textContent=d.modeName+' · '+Object.keys(d.people).length+' стран · '+(d.event?.title||'Следующее через '+Math.ceil(d.remaining/60)+' мин');
+ $('stopEvent').disabled=!d.event;
+ $('draft').textContent=d.draft;
+ $('greet').textContent=d.greeting;
+ $('santa').textContent=({off:'Не начат',active:'Сбор подарков',closed:'Приём закрыт',revealed:'Раскрыто'})[d.santa]+' · '+d.giftCount+' открыток';
+ if(first){for(const id of ['role','screen','interval','offset'])$(id).value=d[id]}
+ $('lineup').replaceChildren(...d.queue.map((e,i)=>line(e.title,button('Убрать',()=>act('remove',i)))));
+ $('members').replaceChildren(...Object.entries(d.people).map(([k,p])=>{
+  const r=line(p.name+' · '+p.mission+(p.done?' ✓':''));
+  if(d.event&&!d.event.options.length&&!d.confirmed.includes(k))r.append(button('Задание ✓',()=>act('approve',k,{id:d.event.id})));
+  if(!p.done)r.append(button('Миссия ✓',()=>act('mission',k)));
+  if(!p.badges.includes('Звезда ведущего'))r.append(button('+2 ★',()=>act('award',k)));
+  return r;
+ }));
+}
+function paint(d,slide){
+ if(admin)hostUI(d);
+ first=false;
+ if(!d.enabled){
+   $('export').hidden=true;
+   $('stage').replaceChildren(el('h2','Саммит пока выключен'));$('info').replaceChildren();
+   if($('guest'))$('guest').hidden=$('join').hidden=true;
+   return;
+ }
+ const p=d.me;
+ if(kind==='summit'){
+   $('join').hidden=!!p;$('guest').hidden=!p;
+   if(p){
+    $('identity').textContent=p.flag+' '+p.name+' · '+p.stars+' ★';$('identity').style.color=p.color;
+    $('mission').textContent='Личная миссия · '+p.mission+(p.done?' ✓':'');
+    $('gift').hidden=!p.recipient||p.sent||d.santa!=='active';
+    $('recipient').textContent='Подготовьте подарок для страны '+p.recipient;
+   }
+ }
+ document.body.classList.toggle('important',tv&&d.mode===4&&!!d.event);
+ const stage=$('stage'),info=$('info');stage.replaceChildren();info.replaceChildren();
+ const meter=el('progress');meter.max=100;meter.value=d.spirit;
+ stage.append(el('small',d.modeName+'  /  Настроение '+d.spirit+'%'),meter);
+ if(d.enabled&&!d.midnight&&d.target-d.now<=300)stage.append(el('h1','До полуночи меньше пяти минут. Встречаем Новый год вместе!'));
+ if(d.announcement)stage.append(el('h2',d.announcement));
+ const event=d.event,show=!tv||d.screen==='event'||d.screen==='auto'||d.mode===4;
+ if(d.mode===2||d.mode===1)stage.append(el('h1','Время для общения. Телефоны можно отложить.'));
+ else if(event&&show){
+  const card=el('section');card.id='event';
+  card.append(el('small',event.category+' · '+Math.ceil(event.left/60)+' мин'),el('h1',event.title),el('p',event.body));
+  event.options.forEach((v,i)=>{
+   const label=v+' · '+event.counts[i];
+   if(p&&p.vote==null)card.append(button(label,()=>post('play',{action:'vote',option:i,id:event.id})));
+   else card.append(el('p',(p?.vote===i?'✓ ':'')+label));
+  });
+  card.append(el('small',event.options.length?'Один голос от страны · +1 ★':'Добровольно · ведущий подтверждает · +3 ★'));
+  stage.append(card);
+ }
+ const box=el('div','','tile');
+ const view=tv?(d.screen==='auto'?['news','people','qr'][slide]:d.screen):'news';
+ if(d.mode===5){
+  box.append(el('h1','Гала-церемония'));
+  for(const [k,v] of Object.entries(d.awards))box.append(el('p',d.people[k].name+' — '+v));
+  for(const v of d.missions)box.append(el('p','Миссия ✓ '+v));
+  for(const e of d.history)box.append(el('p',e.title+' · '+(e.options.map((o,i)=>o+' '+e.counts[i]).join(' / ')||e.approved+' участников')));
+ }
+ if(view==='people'||view==='event'||!tv||d.mode===5){
+  box.append(el('h2','Делегации'));
+  for(const person of Object.values(d.people).slice(0,tv&&d.mode!==5?8:100)){
+   const r=el('p',person.flag+' '+person.name+' · '+person.stars+' ★ '+person.badges.join(' · '));r.style.color=person.color;box.append(r);
+  }
+ }
+ if(view==='news'||!tv||d.mode===5){
+  box.append(el('h2','Вестник саммита'));
+  for(const n of d.news.slice(0,d.mode===5?300:5))box.append(el('p',n.text));
+  if(d.last)box.append(el('p',d.last.title+' · '+d.last.options.map((o,i)=>o+' '+d.last.counts[i]).join(' / ')));
+ }
+ if(view==='qr')box.append(el('h1','Присоединяйтесь!'),el('p','Наведите камеру телефона на QR-код. Придумайте название страны и выберите флаг.'));
+ if(d.gifts)for(const g of d.gifts)box.append(el('section',g.card+' · '+g.sender+' → '+g.recipient+' · '+g.message+' · Товары '+g.goods));
+ info.append(box);
+ if(tv||admin){
+  const link=el('div','','tile'),img=el('img'),url=el('p');
+  const select=el('select');d.urls.forEach((v,i)=>select.append(new Option(v,i)));select.value=source;
+  select.onchange=()=>{source=+select.value;img.src='/winter/qr?i='+source;url.textContent=d.urls[source]+'/summit'};
+  select.onchange();link.append(el('small','Вход гостей'),img,url);
+  if(d.urls.length>1)link.append(select);
+  if(d.urls[0].includes('127.0.0.1'))link.append(el('p','Только этот компьютер. Для телефонов запустите LAN.'));
+  info.append(link);
+ }
+ $('export').hidden=d.mode!==5;
+}
+$('export').onclick=()=>{
+ const a=el('a');a.href=URL.createObjectURL(new Blob(['WORLD 2027\nНастроение '+data.spirit+'%\n'+$('info').firstChild.innerText],{type:'text/plain;charset=utf-8'}));a.download='World-2027.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+};
+async function refresh(){
+ if(pending||$('pairing'))return;
+ pending=true;
+ try{
+  const r=await fetch('/winter/state?view='+kind);
+  if(!r.ok)throw Error();
+  data=await r.json();delta=data.now*1000-Date.now();
+  const slide=Math.floor(data.now/12)%3;
+  const signature=JSON.stringify(data,(k,v)=>k==='now'?null:k==='left'||k==='remaining'?Math.ceil(v/60):v)+(tv?slide:'');
+  if(signature!==last){paint(data,slide);last=signature}
+ }catch{alertUser('Восстанавливаем связь…')}finally{pending=false}
+}
+let animation=!matchMedia('(prefers-reduced-motion: reduce)').matches&&localStorage.getItem('snow')!=='off',sound,spoken=0,party=false;
+function effects(){$('fx').textContent=animation?'Эффекты ✓':'Эффекты выкл.';document.body.classList.toggle('quiet',!animation)}
+effects();$('fx').onclick=()=>{animation=!animation;localStorage.setItem('snow',animation?'on':'off');effects()};
+$('audio').onclick=async()=>{
+ if(sound){sound.close();sound=null}else{sound=new AudioContext();await sound.resume()}
+ $('audio').textContent=sound?'Звук ✓':'Звук выкл.';
+};
+function burst(){
+ if(!sound)return;
+ const b=sound.createBuffer(1,sound.sampleRate*.65,sound.sampleRate),v=b.getChannelData(0);
+ let a=0;for(let i=0;i<v.length;i++){a=.92*a+.08*(Math.random()-.5);v[i]=a*Math.exp(-i/v.length*6)}
+ const n=sound.createBufferSource();n.buffer=b;n.connect(sound.destination);n.start();
+}
+setInterval(()=>{
+ const d=data,final=$('final');
+ if(!d?.enabled){final.hidden=true;party=false;return}
+ const t=(Date.now()+delta)/1000;
+ const target=d.test&&t<d.test+22?d.test:d.show||d.target;
+ const left=Math.ceil(target-t);
+ party=left<=0&&left> -22;
+ const focus=left<=10&&left> -22;
+ final.hidden=!focus;
+ if(focus){
+  const tag=left>0?String(left):'2027';
+  if(final.dataset.tag!==tag){final.dataset.tag=tag;final.replaceChildren(el('b',tag),el('span',left>0?'До Нового года':d.greeting))}
+ }
+ $('clock').textContent=left<=0?'С Новым годом!':(left<=300?'Скоро полночь · ':'')+Math.floor(left/86400)+' д '+[Math.floor(left/3600)%24,Math.floor(left/60)%60,left%60].map(n=>String(n).padStart(2,'0')).join(':');
+ if(party&&spoken!==target){spoken=target;burst()}
+},150);
+const canvas=$('sky'),ctx=canvas.getContext('2d');
+const flakes=Array.from({length:95},()=>[Math.random(),Math.random(),1+Math.random()*2]);
+let sparks=[];
+setInterval(()=>{
+ if(canvas.width!==innerWidth||canvas.height!==innerHeight){canvas.width=innerWidth;canvas.height=innerHeight}
+ ctx.clearRect(0,0,innerWidth,innerHeight);
+ if(!animation||!data?.enabled||document.hidden)return;
+ ctx.fillStyle='#fff9';
+ for(const f of flakes){f[1]=(f[1]+f[2]*.0007)%1;ctx.beginPath();ctx.arc(f[0]*innerWidth,f[1]*innerHeight,f[2]*.6,0,7);ctx.fill()}
+ if(party&&Math.random()<.095){
+  const x=Math.random()*innerWidth,y=Math.random()*innerHeight*.65,c=['#f9cd72','#acf3ff','#ff9da7'][Math.floor(Math.random()*3)];
+  burst();for(let i=0;i<80;i++){const a=i*.79,r=1+Math.random()*5;sparks.push({x,y,vx:r*Math.cos(a),vy:r*Math.sin(a),life:42,c})}
+ }
+ sparks=sparks.filter(p=>p.life-->0);
+ for(const p of sparks){ctx.fillStyle=p.c;ctx.globalAlpha=p.life/42;ctx.fillRect(p.x+=p.vx,p.y+=p.vy,3,3);p.vy+=.09}
+ ctx.globalAlpha=1;
+},40);
+refresh();setInterval(refresh,1000);

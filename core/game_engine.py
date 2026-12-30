@@ -25,6 +25,8 @@ def tick(command=None, startup=False):
         process(world, before)
         if world.game_us // DAY > before:
             log(f"Прошло игровых дней • {world.game_us // DAY - before}")
+        from services.winter import heartbeat
+        heartbeat(world,startup)
         if command:
             command(world)
         if startup:

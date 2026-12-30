@@ -19,7 +19,7 @@
 <label>Длительность, мин <input id="minutes" type="number" value="5" min="1" max="90"></label>
 <button id="start">Запустить</button><button id="queue">В очередь</button><button data-do="next">Следующее</button>
 <div id="lineup"></div><label>Интервал, мин <input id="interval" type="number" value="25"></label><button id="setInterval">Применить</button></section>
-<section><h2>Делегации и секретные миссии</h2><div id="members"></div></section>
+<section><h2>Делегации и секретные миссии</h2>{% if not config.DEMO %}<details><summary>Личный QR-билет для гостя</summary><p>Покажите только нужному гостю. Действует 2 минуты, один раз. Новый билет заменяет предыдущий.</p><input id="ticketName" maxlength="24" placeholder="Название новой страны"><button id="issue">Выдать билет</button></details><div id="ticketBox" role="status"></div>{% endif %}<div id="members"></div></section>
 <section><h2>Тайный Санта</h2><p id="santa"></p>
 <button data-santa="active">Распределить после сбора гостей</button><button data-santa="closed">Закрыть приём</button><button data-santa="revealed">Раскрыть подарки</button></section>
 <section><h2>АРГО · соведущий</h2><select id="role">{% for r in roles %}<option value="{{loop.index0}}">{{r}}</option>{% endfor %}</select>
@@ -31,7 +31,7 @@
 <button data-do="test">Репетиция · 10 секунд</button><button id="midnight">Настоящая полночь</button></section>
 {% elif kind=="host" %}<section id="pairing">Откройте QR-код из локальной панели ведущего.</section>
 {% elif kind=="summit" %}
-<section id="join" hidden><small>ПЕРВЫЙ ШАГ</small><h1>Создайте страну</h1>
+<section id="join" hidden><small>ПЕРВЫЙ ШАГ</small><h1>Выберите страну</h1><p>Коснитесь названия для быстрого входа или придумайте своё. Уже играли? Попросите у организатора личный QR для возврата.</p><div id="fast"></div>
 <input id="name" placeholder="Название · 3–24 символа" maxlength="24"><select id="flag">{% for f in flags %}<option>{{f}}</option>{% endfor %}</select>
 <select id="color">{% for c in colors %}<option value="{{c}}">{{["Золото","Бирюза","Роза","Сирень","Лёд","Лайм"][loop.index0]}}</option>{% endfor %}</select>
 <button id="enter">Войти на саммит</button><p>Название, награды и итоги голосований видны в комнате. Не используйте личные данные.</p></section>

@@ -8,8 +8,19 @@ async function post(path,body){
  busy=true;
  try{
   const r=await fetch('/winter/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':document.body.dataset.token},body:JSON.stringify(body)});
+  if(path==='ticket'||path==='claim'){
+   if(!r.ok)throw Error(path==='claim'?'Билет недоступен. Откройте в свободном браузере или попросите новый QR.':'Проверьте название, доступ и состояние саммита.');
+   if(path==='ticket'){
+    const box=$('ticketBox'),img=el('img'),url=URL.createObjectURL(await r.blob());
+    img.src=url;img.alt='Личный QR для входа';img.width=240;
+    box.replaceChildren(el('p',(body.id?data.people[body.id].name:body.name)+' · личный вход на 2 минуты'),img);
+    box.scrollIntoView({block:'center'});
+    setTimeout(()=>{URL.revokeObjectURL(url);if(box.contains(img))box.replaceChildren()},120000);
+    return true;
+   }
+  }
   if(!r.ok)throw Error(r.status===403?'Нужен повторный вход.':r.status===400?'Проверьте поля и длину текста.':'Действие недоступно. Проверьте режим, очередь и участников.');
-  if(path==='join'||path==='pair'){location.replace('/'+kind);return}
+  if(path==='claim'||path==='join'||path==='pair'){location.replace('/'+kind);return}
   last='';await refresh();return true;
  }catch(e){alertUser(e.message)}finally{busy=false}
 }
@@ -39,7 +50,11 @@ if(admin){
  };
 }
 if($('pairing')&&location.hash){const code=location.hash.slice(1);history.replaceState(null,'','/host');post('pair',{code})}
+if($('issue'))$('issue').onclick=()=>post('ticket',{name:$('ticketName').value,i:source});
 if(kind==='summit'){
+ if(location.hash.startsWith('#ticket=')){
+  const code=location.hash.slice(8);history.replaceState(null,'','/summit');post('claim',{code});
+ }
  $('enter').onclick=()=>post('join',{name:$('name').value,flag:$('flag').value,color:$('color').value});
  $('send').onclick=()=>post('play',{action:'gift',message:$('note').value,card:$('card').value,goods:+$('goods').value});
  $('teach').onclick=()=>{
@@ -61,8 +76,9 @@ function hostUI(d){
   if(d.event&&!d.event.options.length&&!d.confirmed.includes(k))r.append(button('Задание ✓',()=>act('approve',k,{id:d.event.id})));
   if(!p.done)r.append(button('Миссия ✓',()=>act('mission',k)));
   if(!p.badges.includes('Звезда ведущего'))r.append(button('+2 ★',()=>act('award',k)));
-  return r;
- }));
+   if($('ticketBox'))r.append(button('QR возврата',()=>{if(confirm('Вернуть доступ к стране «'+p.name+'»? Покажите QR только её владельцу.'))post('ticket',{id:k,i:source})}));
+   return r;
+  }));
 }
 function paint(d,slide){
  if(admin)hostUI(d);
@@ -76,6 +92,14 @@ function paint(d,slide){
  const p=d.me;
  if(kind==='summit'){
    $('join').hidden=!!p;$('guest').hidden=!p;
+   if(!p){
+    const used=new Set(Object.values(d.people).map(x=>x.name.toLowerCase()));
+    const names=['Северия','Вьюгоград','Искрия','Звездолесье','Ледяния','Мандариния','Снежное','Лукоморье','Златогорье','Морозия'];
+    $('fast').replaceChildren(...names.flatMap((name,i)=>{
+     const flag=$('flag').options[i%$('flag').length].value,color=$('color').options[i%$('color').length].value;
+     return used.has(name.toLowerCase())?[]:[button(flag+' '+name,()=>post('join',{name,flag,color}))];
+    }));
+   }
    if(p){
     $('identity').textContent=p.flag+' '+p.name+' · '+p.stars+' ★';$('identity').style.color=p.color;
     $('mission').textContent='Личная миссия · '+p.mission+(p.done?' ✓':'');

@@ -17,6 +17,7 @@ from models import State,Player,GameWorld
 from services.identity import valid_name
 from services import winter as w
 from players import identify
+from threading import Lock
 
 summit=Blueprint("summit",__name__)
 FLAGS=["✦","❄","☀","☾","♛","⚓","◆","✿"]
@@ -83,14 +84,17 @@ def page():
 
 @summit.get("/winter/qr")
 def qr():
-    import qrcode
-    from qrcode.image.svg import SvgPathImage
     path="/summit"
     if request.args.get("host"):
         require(local() and session.get("admin"),403)
         path="/host?pair=1#"+current_app.extensions.get("pair_code","")
+    return qr_image(path,request.args.get("i",0,type=int))
+
+
+def qr_image(path,index):
+    import qrcode
+    from qrcode.image.svg import SvgPathImage
     urls=addresses()
-    index=request.args.get("i",0,type=int)
     require(0<=index<len(urls),400)
     output=io.BytesIO()
     qrcode.make(urls[index]+path,image_factory=SvgPathImage,box_size=8).save(output)
@@ -161,6 +165,11 @@ def join():
     csrf()
     body=request.get_json()
     require(isinstance(body,dict),400)
+    require(not host() and not session.get("player_id"),403)
+    return create_guest(body)
+
+
+def create_guest(body):
     name=valid_name(body.get("name"))
     require(name and body.get("flag") in FLAGS and body.get("color") in COLORS,400)
     result=[]
@@ -371,4 +380,57 @@ def manage():
         w.sync(d,world,t)
         w.save(d)
     tick(command)
+    return {"ok":True}
+
+
+_ticket_lock = Lock()
+
+
+@summit.post("/winter/ticket")
+def ticket():
+    csrf()
+    require(host(),403)
+    d=w.read()
+    require(d["enabled"] and not current_app.config.get("DEMO"))
+    body=request.get_json()
+    require(isinstance(body,dict),400)
+    k=body.get("id")
+    if k is not None:
+        require(isinstance(k,str) and k in d["people"],400)
+        s=db.session.get(State,int(k))
+        p=db.session.get(Player,s.player_id) if s and s.player_id else None
+        require(p and not p.banned and (p.login_key or "").startswith("guest:"),403)
+        target=p.login_key
+    else:
+        name=valid_name(body.get("name"))
+        require(name and d["mode"]!=5,400)
+        require(not State.query.filter_by(name_key=name.casefold()).first())
+        target=dict(name=name,flag=secrets.choice(FLAGS),color=secrets.choice(COLORS))
+    code=secrets.token_urlsafe(24)
+    image=qr_image("/summit#ticket="+code,number(body.get("i",0),0,100))
+    with _ticket_lock:
+        current_app.extensions["guest_ticket"]=(code,time.monotonic()+120,target)
+    return image
+
+
+@summit.post("/winter/claim")
+def claim():
+    csrf()
+    require(not host() and not session.get("player_id"),403)
+    body=request.get_json()
+    require(isinstance(body,dict) and isinstance(body.get("code"),str),400)
+    require(w.read()["enabled"] and not current_app.config.get("DEMO"))
+    with _ticket_lock:
+        item=current_app.extensions.get("guest_ticket")
+        require(item and item[1]>time.monotonic() and secrets.compare_digest(
+            item[0].encode(),body["code"].encode()),403)
+        current_app.extensions.pop("guest_ticket")
+    target=item[2]
+    if isinstance(target,dict):
+        return create_guest(target)
+    p=Player.query.filter_by(login_key=target).first()
+    require(p and not p.banned,403)
+    s=State.query.filter_by(player_id=p.id).first()
+    require(s and str(s.id) in w.read()["people"],403)
+    identify(p.id)
     return {"ok":True}

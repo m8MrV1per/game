@@ -53,7 +53,7 @@ def create_app(settings=None):
     def headers(response):
         response.headers["Cache-Control"] = "no-store"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; frame-ancestors 'none'"
+            "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'"
         )
         return response
 

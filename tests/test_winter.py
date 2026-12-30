@@ -122,3 +122,26 @@ def test_organizer_tabs(app):
     assert c.get("/admin/", environ_overrides={"REMOTE_ADDR":"192.168.1.2"}).status_code == 403
     assert c.post("/admin/logout").status_code == 302
     assert c.get("/winter/state?view=host").status_code == 403
+
+
+def test_personal_tickets(app):
+    h = new(app, True)
+    command(h, "enable", True)
+    a, b = new(app), new(app)
+    def issue(data):
+        assert h.post("/winter/ticket", json=data).mimetype == "image/svg+xml"
+        return dict(code=app.extensions["guest_ticket"][0])
+    assert a.post("/winter/ticket", json=dict(name="Snow")).status_code == 403
+    old = issue(dict(name="Snow"))
+    t = issue(dict(name="Ice"))
+    assert b.post("/winter/claim", json=old).status_code == 403
+    assert a.post("/winter/claim", json=t).status_code == 200
+    assert b.post("/winter/claim", json=t).status_code == 403
+    me = a.get("/winter/state?view=summit").json["me"]
+    assert me["name"] == "Ice"
+    t = issue(dict(id=me["id"]))
+    assert b.post("/winter/claim", json=t).status_code == 200
+    assert b.get("/winter/state?view=summit").json["me"] == me
+    t = issue(dict(name="Snow"))
+    app.extensions["guest_ticket"] = (t["code"], 0, {})
+    assert new(app).post("/winter/claim", json=t).status_code == 403

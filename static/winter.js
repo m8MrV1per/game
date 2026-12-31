@@ -1,5 +1,5 @@
 function rankTitle(d){
- return d.settled?'Итоги · Мировое лидерство':'Мировое лидерство · до полуночи'
+ return d.settled?'Итоги · Мировое лидерство':'Мировое лидерство · до 23:00'
 }
 function rankReport(d){
  if(!d.ranking.length)return 'Ждём участников';
@@ -9,7 +9,7 @@ function rankReport(d){
 }
 function awardSlide(d){
  const ids=Object.keys(d.awards);
- const slide=Math.floor(Math.max(0,d.now-d.target-35)/5)%(ids.length+2);
+ const slide=Math.floor(Math.max(0,d.now-d.deadline)/5)%(ids.length+2);
  return d.settled?(slide<2?null:ids[slide-2]):ids[Math.floor(d.now/5)%ids.length]
 }
 function leaderboard(d){
@@ -85,7 +85,7 @@ if(admin){
  $('zone').onclick=()=>act('clock',+$('offset').value);
  $('setInterval').onclick=()=>act(data.family?'rest':'interval',+$('interval').value);
  $('copy').onclick=()=>$('message').value=$('draft').textContent;
- $('midnight').onclick=()=>{if(confirm('Запустить настоящее новогоднее поздравление и вручить награды сейчас? Это действие однократное.'))act('midnight')};
+ $('midnight').onclick=()=>{if(confirm('Запустить новогоднее поздравление сейчас? Время подведения итогов не изменится. Это действие однократное.'))act('midnight')};
  if($('lockAll'))$('lockAll').onsubmit=()=>confirm('Отключить телефон и выйти на компьютере? Игра гостей продолжится.');
  if($('revoke')){
   $('revoke').onclick=()=>{if(confirm('Отключить телефон и отменить ожидающие подключения?'))act('revoke')};
@@ -120,7 +120,7 @@ if(kind==='summit'){
  $('erase').onclick=async()=>{if(await post('play',{action:'wish',message:''}))$('wish').value=''};
  $('send').onclick=()=>post('play',{action:'gift',message:$('note').value,card:$('card').value,goods:+$('goods').value});
  $('teach').onclick=()=>{
-  const steps=['1 / 3 · Цель — набрать больше всех очков влияния к полуночи.','2 / 3 · Голосуйте одним касанием. В заданиях за столом телефон не нужен, ведущий отметит участие.','3 / 3 · Выберите стратегию в рейтинге. Звёзды дают отдельные награды и не меняют влияние.'];
+  const steps=['1 / 3 · Цель — набрать больше всех очков влияния к 23:00.','2 / 3 · Голосуйте одним касанием. В заданиях за столом телефон не нужен, ведущий отметит участие.','3 / 3 · Выберите стратегию в рейтинге. Звёзды дают отдельные награды и не меняют влияние.'];
   $('lesson').textContent=steps[lesson++%3];$('teach').textContent=lesson%3?'Дальше':'Повторить';
  };
 }
@@ -144,7 +144,7 @@ function hostUI(d){
  $('ready').textContent=[d.urls[0].includes('127.0.0.1')?'Локальный режим':'Сеть · '+d.urls[0],d.tvReady?'ТВ на связи':'ТВ не подключён',d.soundReady?'Звук включён на ТВ':'Проверьте звук на ТВ'].join('   /   ');
  $('presence').replaceChildren(...Object.entries(d.people).map(([k,p])=>el('span',(d.rehearsal?'✧ ':d.online.includes(k)?'● ':'○ ')+p.name,'chip')));
  $('autoMode').textContent=d.auto?'Автоведущий ✓':'Ручная программа';
- $('quietText').textContent=d.quietUntil?'Без звука '+(d.quietUntil<0?'до отмены':'ещё '+Math.ceil((d.quietUntil-d.now)/60)+' мин')+' · нажмите «Продолжить» для отмены':'Автоведущий учитывает число ответов. За 10 минут до полуночи наступает пауза.';
+ $('quietText').textContent=d.quietUntil?'Без звука '+(d.quietUntil<0?'до отмены':'ещё '+Math.ceil((d.quietUntil-d.now)/60)+' мин')+' · нажмите «Продолжить» для отмены':'Автоведущий учитывает число ответов. За 10 минут до 23:00 наступает пауза.';
 
  if($('issue')){
   $('issue').disabled=!d.enabled;$('hideQR').disabled=!d.invite;
@@ -196,7 +196,7 @@ function paint(d,slide){
     $('identity').textContent=p.flag+' '+p.name+' · '+p.stars+' ★';$('identity').style.color=p.color;
     const card=$('goalCard'),mine=d.ranking.find(r=>r.id===p.id);
     const opened=card.querySelector('details')?.open;
-    card.replaceChildren(el('strong',rankTitle(d)),el('p',d.settled?rankReport(d):'К полуночи наберите больше всех очков влияния. При равенстве очков победа общая.'));
+    card.replaceChildren(el('strong',rankTitle(d)),el('p',d.settled?rankReport(d):'К 23:00 наберите больше всех очков влияния. При равенстве очков победа общая.'));
     if(mine){
       card.append(el('strong',mine.place+' место · '+mine.total+' из 100'));
       const details=el('details');details.open=!!opened;

@@ -10,7 +10,7 @@ function setupEvening(){
  $('begin').onclick=()=>run('begin');
  $('plan').onclick=()=>{
   const t=Math.floor(new Date($('startTime').value).getTime()/1000);
-  if(!Number.isFinite(t)||t<=data.now+2||t>data.now+604800)return alertUser('Выберите будущее время в пределах недели');
+  if(!Number.isFinite(t)||t<=data.now+2||t>data.now+604800||t>=data.deadline)return alertUser('Выберите время до финала в 23:00 в пределах ближайшей недели');
   run('schedule',t)
  };
  $('cancelPlan').onclick=()=>run('schedule',0);
@@ -27,13 +27,19 @@ function panelState(d){
  $('enable').disabled=!!d.settled&&!d.enabled;
  $('enable').textContent=d.enabled?'Отключить саммит':'Открыть сбор гостей';
  $('begin').hidden=$('scheduleBox').hidden=!d.lobby;
+ $('begin').disabled=d.now>=d.deadline;
+ if(d.lobby&&d.startAt&&$('startTime').dataset.stamp!==String(d.startAt)){
+  const start=new Date(d.startAt*1000);
+  $('startTime').value=new Date(+start-start.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  $('startTime').dataset.stamp=String(d.startAt)
+ }
  $('cancelPlan').disabled=!d.startAt;
  $('plan').textContent=d.startAt?'Изменить время':'Назначить старт';
  $('countdown').hidden=!d.lobby;
- $('overview').textContent=!d.enabled?'Саммит выключен':d.modeName+(d.family&&live?' · раунд '+Math.min(7,d.rounds+(d.event?1:0))+' из 7':'');
- $('hint').textContent=!d.enabled?'Откройте сбор гостей, чтобы показать приглашения.':d.lobby?'Пригласите гостей. Начните вручную или назначьте время.':done?'Итоги готовы. Газета и капсула времени внизу страницы.':d.event?d.event.title+' · '+Math.ceil(d.event.left/60)+' мин':d.breakUntil?'Автоперерыв до '+new Date(d.breakUntil*1000).toLocaleTimeString('ru-RU'):!ready?'Игра приостановлена':!d.auto?'Ручной режим · выберите событие':d.midnight&&!d.family?'Выберите событие вручную':'Следующий раунд через '+Math.max(1,Math.ceil(d.remaining/60))+' мин';
+ $('overview').textContent=!d.enabled?'Саммит выключен':d.modeName+(d.family&&live?' · раунд '+Math.min(9,d.rounds+(d.event?1:0))+' из 9':'');
+ $('hint').textContent=!d.enabled?'Откройте сбор гостей, чтобы показать приглашения.':d.lobby?(d.now>=d.deadline?'Время игры истекло':d.startAt?'Старт по таймеру · финал в 23:00':'Пригласите гостей и начните вручную. Финал в 23:00.'):done?'Итоги готовы. Газета и капсула времени внизу страницы.':d.event?d.event.title+' · '+Math.ceil(d.event.left/60)+' мин':d.breakUntil?'Автоперерыв до '+new Date(d.breakUntil*1000).toLocaleTimeString('ru-RU'):!ready?'Игра приостановлена':!d.auto?'Ручной режим · выберите событие':d.midnight&&!d.family?'Выберите событие вручную':'Следующий раунд через '+Math.max(1,Math.ceil(d.remaining/60))+' мин';
  if(d.settled)$('hint').textContent='Результаты зафиксированы · '+rankReport(d);
- else if(d.rounds>=7&&d.mode===1)$('hint').textContent='Раунды завершены. Мирового лидера объявим в полночь.';
+ else if(d.rounds>=9&&d.mode===1)$('hint').textContent='Раунды завершены. Мирового лидера объявим в 23:00.';
  $('programHelp').textContent=d.lobby?'Добавьте события в очередь до старта.':d.event?'Сначала завершите текущее событие или добавьте новое в очередь.':!ready?'Для запуска возобновите игру.':'Запустите событие сейчас или добавьте его в очередь.';
  for(const id of ['autoMode','role','screen','setInterval','queue','template','zone','midnight','issue','linkTV'])if($(id))$(id).disabled=!d.enabled;
  $('start').disabled=!ready||!!d.event;

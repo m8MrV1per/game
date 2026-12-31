@@ -168,11 +168,11 @@ def state():
             seen["sound"]=stamp
     data={k:d[k] for k in ("enabled","mode","spirit","target","test","show","greeting",
          "announcement","screen","midnight","santa","unlocked","sequence")}
-    data.update(ranking=w.ranking(d),settled="finalRanking" in d,now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
+    data.update(deadline=w.deadline(d),ranking=w.ranking(d),settled="finalRanking" in d,now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
     from models import Relation, Bulletin
     from game_time import calendar
     data.update(gameClock=calendar(db.session.get(GameWorld,1).game_us),epoch=d.get("epoch",""),
-        rest=d.get("rest",22),breakUntil=d.get("breakUntil",0),rounds=d.get("rounds",0),
+        rest=d.get("rest",21),breakUntil=d.get("breakUntil",0),rounds=d.get("rounds",0),
         family=d.get("family",False),ai=getattr(current_app.extensions.get("advisor"),"status","Автономно"))
     if role=="display":
         data["regions"]={str(i):r for i,r in db.session.query(State.id,State.region) if r is not None}
@@ -373,6 +373,7 @@ def manage():
                 d.update(lobby=a=="lobby",startAt=0,quietUntil=0,mode=0)
                 if a=="lobby":
                     d.update(family=True,breakUntil=0,rounds=0)
+                    w.plan(d,t)
                 d["prior"]=world.paused
                 d["last"]=t
                 for s in State.query.filter(State.region.is_not(None)).limit(current_app.config.get("GUESTS",6) if current_app.config.get("REHEARSAL") else None):
@@ -388,11 +389,12 @@ def manage():
             abort(409)
         elif a=="begin":
             require(d.get("lobby"))
+            require(t<w.deadline(d))
             w.begin(d,t)
         elif a=="schedule":
             require(d.get("lobby"))
-            require(type(v)==int and (v==0 or t+2<v<=t+7*86400),400)
-            d["startAt"]=v
+            require(type(v)==int and (v==0 or t+2<v<=t+7*86400 and v<w.deadline(d)),400)
+            d.update(startAt=v,planned=False)
         elif d.get("lobby") and a in ("mode","quiet","start","next","approve","award","midnight"):
             abort(409)
         elif a=="rest":
@@ -428,6 +430,8 @@ def manage():
             require(not d["midnight"])
             d["offset"]=offset
             d["target"]=w.target(offset)
+            if d.get("lobby") and d.get("planned"):
+                w.plan(d,t)
         elif a=="test":
             d["test"]=t+10
         elif a=="midnight":
@@ -679,6 +683,7 @@ def reset_evening(previous):
             db.session.add(Intelligence(id=1,memory=initial()))
             d=w.fresh()
             d.update(epoch=epoch,enabled=True,lobby=True,family=True,prior=False,last=w.now())
+            w.plan(d,w.now())
             db.session.add(w.Festival(id=1,data=d))
         app["epoch"]=epoch
         for key in ("guest_ticket","draft","winter_seen","pin_attempts"):

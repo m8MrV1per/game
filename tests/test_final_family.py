@@ -15,19 +15,19 @@ def test_program(app,clock):
     clock[0]+=21000000
     tick()
     assert w.read()["event"] and not w.read()["lobby"]
-    for i in range(7):
-        clock[0]+=420000000
+    for i in range(9):
+        clock[0]+=480000000
         tick()
-        if i<6:
+        if i<8:
             assert w.read()["mode"]==2
             before=db.session.get(GameWorld,1).game_us
-            clock[0]+=1320000000
+            clock[0]+=1260000000
             tick()
             assert db.session.get(GameWorld,1).game_us==before
             assert w.read()["event"]
     assert w.read()["mode"]==1
     assert not users[0].get("/winter/state").json["settled"]
-    clock[0]=int(w.read()["target"]*1000000)
+    clock[0]=int(w.deadline(w.read())*1000000)
     tick()
     assert w.read()["mode"]==5
     assert len(users[0].get("/winter/state").json["awards"])==8
@@ -138,7 +138,7 @@ def test_private_treaty_and_public_promise(app,clock):
     assert "Обещание нарушено" in b.get("/winter/notifications").json["items"][0]["body"]
 
 
-def test_leadership_midnight(app,clock):
+def test_leadership_at_2300(app,clock):
     from models import Relation
     h=new(app,True)
     command(h,"lobby",True)
@@ -166,7 +166,7 @@ def test_leadership_midnight(app,clock):
     assert status()["ranking"][0]["parts"]==[12,10,10,10,10]
     command(h,"midnight")
     assert not status()["settled"]
-    clock[0]=int(w.read()["target"]*1000000)
+    clock[0]=int(w.deadline(w.read())*1000000)
     tick()
     result=status()
     assert result["settled"] and result["ranking"][0]["total"]==52
@@ -184,7 +184,7 @@ def test_leadership_tie(app,clock):
     a,b=[enter(app,i) for i in range(2)]
     command(h,"begin")
     command(h,"mode",2)
-    clock[0]=int(w.read()["target"]*1000000)
+    clock[0]=int(w.deadline(w.read())*1000000)
     tick()
     info=a.get("/winter/state").json
     assert info["settled"] and [r["place"] for r in info["ranking"]]==[1,1]
@@ -208,3 +208,30 @@ def test_leadership_actions(app,clock):
     table=c.get("/winter/state").json["ranking"]
     assert sum(r["parts"][4] for r in table)==10
     assert sum(r["parts"][1] for r in table)==5
+
+
+def test_four_hour_program(app,clock):
+    h=new(app,True)
+    midnight=w.read()["target"]
+    def at(seconds):
+        clock[0]=int((midnight+seconds)*1000000)
+        tick()
+    at(-18060)
+    command(h,"lobby",True)
+    a,b=enter(app,0),enter(app,1)
+    assert w.read()["startAt"]==midnight-18000
+    at(-18001)
+    assert w.read()["lobby"]
+    for i in range(9):
+        start=-18000+i*1740
+        at(start)
+        assert w.read()["event"]["left"]==480
+        at(start+480)
+        if i<8:
+            assert w.read()["mode"]==2
+            assert w.read()["breakUntil"]==midnight+start+1740
+    info=a.get("/winter/state").json
+    assert info["settled"] and info["mode"]==5 and not info["midnight"]
+    at(0)
+    final=a.get("/winter/state").json
+    assert final["midnight"] and info["ranking"]==final["ranking"]

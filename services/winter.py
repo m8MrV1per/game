@@ -123,6 +123,15 @@ def target(offset):
     return datetime(2027,1,1,tzinfo=timezone(timedelta(minutes=offset))).timestamp()
 
 
+def deadline(d):
+    return d["target"] if current_app.config.get("REHEARSAL") else d["target"]-3600
+
+
+def plan(d,t):
+    start=deadline(d)-4*3600
+    d.update(startAt=start if start>t else 0,planned=True)
+
+
 def fresh():
     offset=int(datetime.now().astimezone().utcoffset().total_seconds()/60)
     return dict(enabled=False,mode=0,spirit=0,people={},news=[],history=[],queue=[],event=None,
@@ -177,7 +186,7 @@ def illuminate(d,points):
             say(d,"Открыта награда • "+title)
             for person in d["people"].values():
                 person["badges"].append(title)
-            d["queue"].append(dict(TEMPLATES[{25:11,50:14,75:16,100:15}[level]],minutes=5))
+            d["queue"].append(dict(TEMPLATES[{25:11,50:14,75:16,100:15}[level]],minutes=8 if d.get("family") else 5))
 
 
 def diplomacy(s,kind,text,partner):
@@ -234,11 +243,11 @@ def finish(d):
         say(d,"Завершено • "+e["title"])
     if d.get("family") and d.get("auto",True) and d["mode"] in (0,3,4):
         d["rounds"]=d.get("rounds",0)+1
-        if d["rounds"]>=7:
+        if d["rounds"]>=9:
             d["mode"]=1
-            say(d,"Семь раундов завершены • в полночь объявим мирового лидера")
+            say(d,"Девять раундов завершены • в 23:00 объявим мирового лидера")
         else:
-            d.update(mode=2,breakUntil=now()+60*d.get("rest",22))
+            d.update(mode=2,breakUntil=now()+60*d.get("rest",21))
             say(d,"Перерыв • телефоны можно отложить")
     e["status"]="Завершено"
     d["history"].insert(0,e)
@@ -268,22 +277,22 @@ def midnight(d,t):
 
 def next_round(d):
     order=[30,33,31,34,5,36,32,35,15,37,0,19]
-    item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=7)
+    item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=8)
     start(d,item)
 
 
 def begin(d,t):
     d.update(lobby=False,startAt=0,last=t,mode=0,quietUntil=0,remaining=d["interval"]*60,rounds=0,breakUntil=0)
-    say(d,"Мировое лидерство • наберите больше всех очков влияния к полуночи")
+    say(d,"Мировое лидерство • наберите больше всех очков влияния к 23:00")
     if not d["event"] and running(d,t):
         if d["queue"]:
             start(d,d["queue"].pop(0))
         elif d.get("auto",True):
-            start(d,dict(TEMPLATES[30],minutes=7))
+            start(d,dict(TEMPLATES[30],minutes=8))
 
 
 def running(d,t):
-    return (d["enabled"] and "finalRanking" not in d and not d.get("lobby") and d["mode"] in (0,3,4) and
+    return (d["enabled"] and "finalRanking" not in d and t<deadline(d) and not d.get("lobby") and d["mode"] in (0,3,4) and
             (d["midnight"] or t<d["target"]-(15 if current_app.config.get("REHEARSAL") else 600)) and not (d["show"] and t<d["show"]+35))
 
 
@@ -302,6 +311,8 @@ def heartbeat(world,startup=False):
             enroll(d,s)
     elapsed=0 if startup else max(0,t-d["last"])
     rehearsal=current_app.config.get("REHEARSAL")
+    if d.get("lobby") and d.get("family") and not d.get("startAt") and "planned" not in d:
+        plan(d,t)
     launched=bool(d.get("lobby") and d.get("startAt") and t>=d["startAt"])
     if launched:
         begin(d,t)
@@ -320,7 +331,7 @@ def heartbeat(world,startup=False):
         d["mode"]=5
     if not d.get("lobby") and not d["midnight"] and t>=d["target"]:
         midnight(d,t)
-    if not d.get("lobby") and t>=d["target"] and "finalRanking" not in d:
+    if not d.get("lobby") and t>=deadline(d) and "finalRanking" not in d:
         finish(d)
         d.update(mode=5,quietUntil=0,breakUntil=0)
         d["finalRanking"]=ranking(d)
@@ -347,7 +358,7 @@ def heartbeat(world,startup=False):
             elif not rehearsal and not d["midnight"] and d["target"]-t<900:
                 d["remaining"]=600
             else:
-                item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=7 if d.get("family") else 5)
+                item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=8 if d.get("family") else 5)
                 if rehearsal:
                     item=dict(item,minutes=1)
                 start(d,item)

@@ -168,7 +168,7 @@ def state():
             seen["sound"]=stamp
     data={k:d[k] for k in ("enabled","mode","spirit","target","test","show","greeting",
          "announcement","screen","midnight","santa","unlocked","sequence")}
-    data.update(now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
+    data.update(goal=w.GOAL,won=d["spirit"]>=w.GOAL,now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
     from models import Relation, Bulletin
     from game_time import calendar
     data.update(gameClock=calendar(db.session.get(GameWorld,1).game_us),epoch=d.get("epoch",""),
@@ -176,7 +176,7 @@ def state():
         family=d.get("family",False),ai=getattr(current_app.extensions.get("advisor"),"status","Автономно"))
     if role=="display":
         data["regions"]={str(i):r for i,r in db.session.query(State.id,State.region) if r is not None}
-        data["relations"]=[[str(r.left),str(r.right),r.status] for r in Relation.query.filter(Relation.status!="neutral")]
+        data["relations"]=[[str(r.left),str(r.right),r.status] for r in Relation.query.filter(Relation.status.in_(("war","alliance","pact","sanction","pledge")))]
         data["reports"]=[dict(id=r.id,text=r.body) for r in Bulletin.query.filter_by(sender=None,recipient=None).order_by(Bulletin.id.desc()).limit(50)]
     data.update(lobby=bool(d.get("lobby")),startAt=d.get("startAt",0),canPlay=w.running(d,w.now()))
     if data["lobby"]:
@@ -212,7 +212,7 @@ def state():
                        for k,v in d["gifts"].items()]
     if d["mode"]==5:
         data["capsule"]=[dict(name=d["people"][k]["name"],text=msg) for k,msg in d.get("capsule",{}).items() if k in d["people"]]
-        data.update(awards=w.awards(d),missions=[p["name"]+" · "+p["mission"] for p in d["people"].values() if p["done"]],
+        data.update(awards=w.awards(d),reasons=w.reasons(d),
                     news=d["news"],history=[public(e) for e in d["history"]])
     if admin:
         if owner.enabled() or (local() and session.get("admin")):
@@ -391,7 +391,7 @@ def manage():
             require(d.get("lobby"))
             require(type(v)==int and (v==0 or t+2<v<=t+7*86400),400)
             d["startAt"]=v
-        elif d.get("lobby") and a in ("mode","quiet","start","next","approve","award","mission","midnight"):
+        elif d.get("lobby") and a in ("mode","quiet","start","next","approve","award","midnight"):
             abort(409)
         elif a=="rest":
             d["rest"]=number(v,15,25)
@@ -460,7 +460,7 @@ def manage():
         elif a=="end":
             require(d["event"] and v==d["event"]["id"])
             w.finish(d)
-        elif a in ("approve","mission","award"):
+        elif a in ("approve","award"):
             require(isinstance(v,str) and v in d["people"] and w.running(d,t))
             p=d["people"][v]
             if a=="approve":
@@ -470,9 +470,6 @@ def manage():
                 kind={w.TASKS[0]:w.MISSIONS[4],w.TASKS[1]:w.MISSIONS[5]}.get(e["body"],"room")
                 w.reward(d,v,kind,3)
                 w.say(d,p["name"]+" • Задание выполнено")
-            elif a=="mission":
-                require(not p["done"])
-                w.reward(d,v,"mission")
             else:
                 require("Звезда ведущего" not in p["badges"])
                 p["badges"].append("Звезда ведущего")

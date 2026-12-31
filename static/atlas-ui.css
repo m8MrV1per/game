@@ -86,3 +86,6 @@ main>header{padding:9px 20px;letter-spacing:1px;border-bottom:1px solid #24404c}
  .viewport{height:clamp(340px,46dvh,520px)}
 }
 @media(max-width:900px){#placeName{grid-row:2}#placeInfo{grid-row:3}#regionStats{grid-row:4}#atlas .inspector{grid-template-columns:53px minmax(0,1fr)}}
+
+#landmarks .land[data-owned="1"]:not(.pin){border-radius:14px;border:1px solid #fff3;box-shadow:0 3px 10px #00162770;padding:5px 12px}
+#landmarks .land.atWar:not(.chosen){background:#6e241e;color:#ffe9cd;border-color:#ff996f;box-shadow:0 0 12px #fa522981}

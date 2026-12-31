@@ -339,7 +339,7 @@ async function initDisplay(){
      const id=i+page*30,s=landAt(id),b=document.createElement('button');
      const color=layer==='diplomacy'?relationColor(id):layer==='industrial'?['#95baa1','#58c5b7','#f7be63','#f56a54'][Math.min(3,s?.factories||0)]:palette[id%7];
      b.className='land';b.dataset.region=id;b.dataset.owned=s?'1':'0';
-     b.textContent=s?.name||names[i];b.title=b.textContent;
+     b.classList.toggle('atWar',!!s?.atWar);b.textContent=(s?.atWar?'⚔ ':'')+(s?.name||names[i]);b.title=b.textContent;
      b.style.setProperty('--flag',s?color:'#d7d9be');
      b.onclick=()=>selectLand(id);
      if(scene){

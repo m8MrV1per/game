@@ -139,9 +139,8 @@ function hostUI(d){
  if(first){for(const id of ['role','screen','interval','offset'])$(id).value=d[id]}
  $('lineup').replaceChildren(...d.queue.map((e,i)=>line(e.title,button('Убрать',()=>act('remove',i)))));
  $('members').replaceChildren(...Object.entries(d.people).map(([k,p])=>{
-  const r=line(p.name+' · '+p.mission+(p.done?' ✓':''));
+  const r=line(p.name+' · '+p.stars+' ★');
   if(d.event&&!d.event.options.length&&!d.confirmed.includes(k))r.append(button('Задание ✓',()=>act('approve',k,{id:d.event.id})));
-  if(!p.done)r.append(button('Миссия ✓',()=>act('mission',k)));
   if(!p.badges.includes('Звезда ведущего'))r.append(button('+2 ★',()=>act('award',k)));
    if($('ticketBox'))r.append(button('Новый код',()=>{if(confirm('Заменить код страны «'+p.name+'»? Старый код перестанет работать.'))post('reset-pin',{id:k})}));
    return r;
@@ -171,7 +170,7 @@ function paint(d,slide){
     if(!$('wish').dataset.loaded){$('wish').value=d.wish||'';$('wish').dataset.loaded='1'}
     $('wishState').textContent=d.wish?'Сохранено · '+d.wish:'';
     $('identity').textContent=p.flag+' '+p.name+' · '+p.stars+' ★';$('identity').style.color=p.color;
-    $('mission').textContent='Личная миссия · '+p.mission+(p.done?' ✓':'');
+    $('goalCard').textContent=(d.won?'Общая победа! ':d.mode===5?'Итог вечера · ':'Вместе до '+d.goal+'% · ')+d.spirit+'% настроения'+(d.mode===5?'':' · Голосуйте (+2%), помогайте соседям и принимайте публичные договоры (+4%).');
     $('gift').hidden=!p.recipient||p.sent||d.santa!=='active';
     $('recipient').textContent='Подготовьте подарок для страны '+p.recipient;
    }
@@ -187,7 +186,7 @@ function paint(d,slide){
  info.hidden=false;
  if(tv&&d.tvPin)stage.append(el('p','Код подключения экрана для ведущего · '+d.tvPin));
  const meter=el('progress');meter.max=100;meter.value=d.spirit;
- stage.append(el('small',d.modeName+'  /  Настроение '+d.spirit+'%'),meter);
+ stage.append(el('small',d.modeName+' · '+(d.won?'Общая победа':'Общая цель '+d.goal+'%')+' · Сейчас '+d.spirit+'%'),meter);
  if(d.enabled&&!d.midnight&&!d.rehearsal&&d.target-d.now<=300)stage.append(el('h1','До полуночи меньше пяти минут. Встречаем Новый год вместе!'));
  if(d.announcement)stage.append(el('h2',d.announcement));
  const event=d.event,show=!tv||d.screen==='event'||d.screen==='auto'||d.mode===4;
@@ -209,7 +208,7 @@ function paint(d,slide){
   const entries=Object.entries(d.awards);
   if(entries.length){
    const [key,title]=entries[Math.floor(d.now/5)%entries.length];
-   stage.replaceChildren(el('small','НОВОГОДНЯЯ ЦЕРЕМОНИЯ'),el('h1',d.people[key].name),el('h2',title));
+   stage.replaceChildren(el('small',(d.won?'ОБЩАЯ ПОБЕДА':'ИТОГ ВЕЧЕРА')+' · '+d.spirit+'% / ЦЕЛЬ '+d.goal+'%'),el('div','✦','medallion'),el('h1',d.people[key].name),el('h2',title),el('p',d.reasons[key]));
    info.hidden=true;return;
   }
  }
@@ -220,8 +219,7 @@ function paint(d,slide){
  if(d.mode===5){
   box.append(el('h1','Гала-церемония'));
   for(const entry of d.capsule)box.append(el('p',entry.name+' · '+entry.text));
-  for(const [k,v] of Object.entries(d.awards))box.append(el('p',d.people[k].name+' — '+v));
-  for(const v of d.missions)box.append(el('p','Миссия ✓ '+v));
+  for(const [k,v] of Object.entries(d.awards))box.append(el('p',d.people[k].name+' — '+v+' · '+d.reasons[k]));
   for(const e of d.history)box.append(el('p',e.title+' · '+(e.options.map((o,i)=>o+' '+e.counts[i]).join(' / ')||e.approved+' участников')));
  }
  if(view==='people'||view==='event'||!tv||d.mode===5){
@@ -350,7 +348,7 @@ function showTown(d){
   window.townFocus?.(keys.indexOf(fresh));speak('Встречаем делегацию страны '+guest.name+'!');
  }else if(d.mode===5&&keys.length){
   const ids=Object.keys(d.awards),k=ids[Math.floor(d.now/5)%ids.length];
-  if(k!==lastAward){lastAward=k;speak(d.people[k].name+'. '+d.awards[k])}
+  if(k!==lastAward){lastAward=k;speak(d.people[k].name+'. '+d.awards[k]+'. '+d.reasons[k])}
  }else if(d.event&&lastSpeech!==d.event.id&&d.mode!==1&&d.mode!==2){
   lastSpeech=d.event.id;speak(d.event.title+'. '+d.event.body)
  }
@@ -359,7 +357,7 @@ $('printPaper').onclick=()=>{
  const d=data,paper=$('paper');
  paper.replaceChildren(el('small','СЕМЕЙНЫЙ ВЫПУСК     /     1 ЯНВАРЯ 2027'),el('h1','WORLD TIMES'),el('h2','Как мы встретили Новый год'),el('p',Object.keys(d.people).length+' делегаций · '+d.history.length+' событий · '+d.spirit+'% настроения'),el('p',d.greeting));
  const add=(title,rows)=>{if(rows.length)paper.append(el('h2',title),...rows.map(t=>el('p',t)))};
- add('Герои вечера',Object.entries(d.awards).map(([k,v])=>d.people[k].name+' — '+v));
+ add('Герои вечера',Object.entries(d.awards).map(([k,v])=>d.people[k].name+' — '+v+' · '+d.reasons[k]));
  add('Наши решения',d.history.map(e=>e.title+' · '+(e.options.map((o,i)=>o+' — '+e.counts[i]).join(', ')||'Участников — '+e.approved)));
  add('Письма в будущее',d.capsule.map(n=>n.name+' · '+n.text));
  add('Лента вечера',d.news.slice(0,12).map(n=>n.text));

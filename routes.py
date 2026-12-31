@@ -35,6 +35,8 @@ def atlas():
         "housing",
     )
     states = State.query.filter(State.region.is_not(None)).order_by(State.region).all()
+    from models import Relation
+    wars = {i for pair in db.session.query(Relation.left,Relation.right).filter_by(status="war") for i in pair}
     locations = {s.id: s.region for s in states}
     now = db.session.get(GameWorld, 1).game_us
     trades = (
@@ -50,5 +52,5 @@ def atlas():
         }
     )
     return dict(
-        states=[{key: getattr(s, key) for key in fields} for s in states], links=links
+        states=[dict({key: getattr(s, key) for key in fields},atWar=s.id in wars) for s in states], links=links
     )

@@ -65,6 +65,8 @@ async function buildLandscape(canvas,film=false,lite=false){
    float surf=1.-smoothstep(.095,.22,depthNoise);
    float breaker=smoothstep(.57,.98,sin(depthNoise*83.-time*2.1+swell.g*3.));
    c=mix(c,vec3(.83,.98,.92),surf*(.21+breaker*.57+ripple.r*.29));
+   float foam=smoothstep(.76,.99,sin(113.*depthNoise+1.6*swell.r-time*1.6));
+   c=mix(c,vec3(.71,.96,.96),foam*(1.-smoothstep(.045,.205,depth))*.32);
    c+=.019*wave+vec3(.035,.085,.098)*(ripple.g+swell.g);
    if(movie>.5&&h<water&&reg>.5)c=mix(vec3(.045,.21,.33),vec3(.17,.62,.65),smoothstep(0.,water,h));
 
@@ -91,7 +93,13 @@ async function buildLandscape(canvas,film=false,lite=false){
    c=mix(c,vec3(.875,.795,.577)+detail.g*.21,sand*.86);
    vec3 tint=tints[int(reg)];
    if(length(tint)>.01)c=mix(c,tint*(.48+c.g),.135);
-   c+=texture2D(edges,v).r*vec3(.215,.195,.122);
+   float farView=smoothstep(14.,86.,dist);
+   float valley=1.-smoothstep(.2,2.4,h);
+   float grove=smoothstep(.44,.67,texture2D(grain,km*.105).g+closeup.b*.16);
+   c=mix(c,c*vec3(.54,.78,.72),valley*grove*farView*.72);
+   c+=vec3(.07,.058,.04)*farView*smoothstep(.35,.91,sunlit);
+   c=mix(c,vec3(.58,.73,.81),.14*farView*(1.-sunlit));
+   c+=texture2D(edges,v).r*vec3(.27,.233,.15)*(.23+.77*farView);
    if(abs(reg-focus)<.3)c=c*1.06+vec3(.045,.036,.00);
    float cloud=texture2D(grain,km*.0053+time*.00066).b;
    c*=1.-.21*smoothstep(.57,.88,cloud);
@@ -214,7 +222,58 @@ async function buildLandscape(canvas,film=false,lite=false){
      h(k+stride+1)*(a+b-1)+h(k+1)*(1-b)+h(k+stride)*(1-a);
  }
  let moveTraffic=()=>{},blend=0;
- function cityView(cx,cz,dist){
+ // Shared mesh pools for articulated pedestrians and patrols.
+ const outfits=batch(new T.BoxGeometry(),440),heads=batch(new T.IcosahedronGeometry(.5,1),128);
+ const contact=batch(new T.CylinderGeometry(.5,.5,1,10),40);
+ contact.material=new T.MeshBasicMaterial({color:0x101a22,transparent:true,opacity:.32,depthWrite:false});
+ const people=[outfits,heads,contact];
+ const coats=[0x239ca2,0xe58552,0xd94e51,0xf5c758,0x4467a7,0x793f73];
+ const skin=[0xf1ba8c,0x99563d,0xc7845a,0xffd0a6];
+ function promenade(id,time,dist){
+   const [X,Z]=sites[id],war=states[id].atWar;
+   for(const m of people){m.count=0;m.visible=true}
+   for(let i=0;i<(lite?14:30);i++){
+     const guard=war&&i%3!==2,side=i%2?1:-1,row=guard?0:(i%3===0?-1:i%3===1?1:0);
+     const vx=i%4<2?1:0,vz=1-vx,streets=towns.get(id).streets;
+     const built=k=>streets.has(vx?k+','+row:row+','+k);
+     if(!built(0))continue;
+     let lo=0,hi=0;
+     while(lo>-2&&built(lo-1))lo--;
+     while(hi<2&&built(hi+1))hi++;
+     const length=(hi-lo+1)*.69-.16;
+     const phase=(time*(guard?.18:.105+.008*(i%4))/length+(guard?Math.floor(i/3)*.153+vx*.44:i*.731))%2;
+     const path=(lo-.5)*.69+.08+(1-Math.abs(1-phase))*length;
+     const dir=phase<1?1:-1;
+     const cross=row*.69-.345+side*(guard?.036:row?.056:.078);
+     const x=X+vx*path+vz*cross,z=Z+vz*path+vx*cross;
+     if(zone(x,z)!==id||grade(x,z)<.27)continue;
+     const y=grade(x,z)+(guard?.04:.029),walk=Math.sin(phase*length*52)*dir;
+     const unit=(guard?.79:.65+.035*(i%4))*(1+.25*T.MathUtils.smoothstep(dist,6,16));
+     const yaw=vx?Math.PI/2*dir:dir>0?0:Math.PI;
+     const cloth=guard?0x52654d:coats[i%6],pants=guard?0x28382d:0x25334a;
+     function part(m,u,h,v,w,l,d,tint,swing=0){
+       tmp.position.set(x+unit*dir*(vx*v+vz*u),y+unit*h,z+unit*dir*(vz*v-vx*u));
+       tmp.scale.set(w*unit,l*unit,d*unit);tmp.rotation.set(swing,yaw,0,'YXZ');tmp.updateMatrix();
+       m.setMatrixAt(m.count,tmp.matrix);m.setColorAt(m.count++,new T.Color(tint));
+     }
+     place(contact,x,y,z,.072,.001,.04,0xffffff,yaw);
+     const bounce=.003*Math.abs(walk);
+     part(outfits,0,.063+bounce,0,.039,.045,.025,cloth);
+     part(heads,0,.102+bounce,.001,.033,.036,.034,skin[i%4]);
+     part(heads,0,.114+bounce,-.002,.039,.023,.039,guard?0x384437:i%2?0x402d27:cloth);
+     part(outfits,0,.084+bounce,.001,.04,.008,.031,guard?0xdaba6d:0xffe6c6);
+     if(guard)part(outfits,0,.065+bounce,-.018,.032,.034,.016,0x2d392c);
+     for(const sign of [-1,1]){
+       const f=sign*walk;
+       part(outfits,.01*sign,.025,.01*f,.014,.043,.015,pants,-f*.48);
+       part(outfits,.01*sign,.007+.006*Math.max(0,f),.018*f+.004,.016,.013,.022,0x251f24);
+       part(outfits,.025*sign,.062+bounce,-.011*f,.012,.042,.014,cloth,.6*f);
+       part(heads,.025*sign,.043+bounce,-.021*f,.012,.014,.012,skin[i%4]);
+     }
+   }
+   for(const m of people){m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true}
+ }
+ function cityView(cx,cz,dist,time){
    let id=-1,nearest=7;
    sites.forEach(([x,z],i)=>{
      const r=Math.hypot(x-cx,z-cz);
@@ -237,7 +296,9 @@ async function buildLandscape(canvas,film=false,lite=false){
      for(const m of town.dynamic)m.visible=active&&i===id;
    }
    shade.visible=renderer.shadowMap.enabled=sun.castShadow=active&&!lite;
+   for(const m of people)m.visible=false;
    if(!active)return;
+   if(dist<22)promenade(id,time,dist);
    const [X,Z]=sites[id];
    sun.position.set(X-10,15,Z-7);sun.target.position.set(X,0,Z);
    sun.shadow.autoUpdate=false;
@@ -471,7 +532,7 @@ async function buildLandscape(canvas,film=false,lite=false){
      if(dynamic.includes(m)){m.visible=false;continue;}
      if(m.isInstancedMesh){m.computeBoundingSphere();m.frustumCulled=true;}
    }
-   towns.set(id,{stamp,group:district,animate,dynamic,detail:[round,leaves]});
+   towns.set(id,{stamp,streets,group:district,animate,dynamic,detail:[round,leaves]});
  }
  // Linear scene buffer, camera-space haze, ambient contact shadows and glow.
  const frame=new T.WebGLRenderTarget(1,1,{samples:renderer.capabilities.isWebGL2?4:0});
@@ -565,7 +626,7 @@ async function buildLandscape(canvas,film=false,lite=false){
    if(film)for(const pair of groves.values())for(const m of pair)m.visible=flood<.55;
    sun.intensity=2.4*(1-night);world.background.setRGB(.37*(1-night),.55*(1-night),.64*(1-night));
    if(!film){
-     cityView(x,z,dist);
+     cityView(x,z,dist,time);
      const dusk=night*blend;
      uniforms.night.value=dusk;
      sky.intensity=1.8-1.53*dusk;

@@ -79,7 +79,7 @@ function mapTV(d){
  if(holder.hidden)return;
  const list=$('dispatches');list.replaceChildren(el('small',d.gameClock),el('h2','Вести мира'));
  const names=d.people;
- for(const [a,b,r] of d.relations)if(names[a]&&names[b])list.append(el('p',({war:'⚔ Война',alliance:'Союз',pact:'Договор',sanction:'Санкции'})[r]+' · '+names[a].name+' и '+names[b].name));
+ for(const [a,b,r] of d.relations)if(names[a]&&names[b])list.append(el('p',({war:'⚔ Война',pledge:'Ненападение',alliance:'Союз',pact:'Договор',sanction:'Санкции'})[r]+' · '+names[a].name+' и '+names[b].name));
  for(const n of [...reports.slice(0,2),...news.slice(0,3)])list.append(el('p',n.text));
  if(!chartSites.length)return;
  const c=$('islandsTV'),x=c.getContext('2d'),points=[];
@@ -88,28 +88,40 @@ function mapTV(d){
   const r=d.regions[id];if(r==null||r>=30)continue;
   const [a,b]=chartSites[r];points.push({id,p,x:(a+87.5)*8,y:(b+50)*8})
  }
- // Voronoi boundaries from the same region centres as the game map.
+ if(!atlasBase)return;
+ x.drawImage(atlasBase,0,0,c.width,c.height);
+ const labels=[];
  for(const a of points){
-  let poly=[[0,0],[1400,0],[1400,800],[0,800]];
-  for(const b of points){
-   if(b===a)continue;
-   const side=([u,v])=>(u-a.x)**2+(v-a.y)**2-(u-b.x)**2-(v-b.y)**2;
-   const next=[];
-   poly.forEach((v,i)=>{const w=poly[(i+1)%poly.length],m=side(v),n=side(w);
-    if(m<=0)next.push(v);
-    if((m<=0)!==(n<=0))next.push(v.map((f,j)=>f+(w[j]-f)*m/(m-n)))
-   });poly=next;
-  }
-  const war=d.relations.some(([b,c,r])=>r==='war'&&(a.id===b||a.id===c));
-  x.beginPath();poly.forEach(([u,v])=>x.lineTo(u,v));x.closePath();x.fillStyle=war?'#ff515166':a.p.color+'44';x.fill();x.strokeStyle=war?'#ff9383':'#fff9';x.lineWidth=4;x.stroke()
+  a.war=d.relations.some(([b,f,r])=>r==='war'&&(a.id===b||a.id===f));
+  const color=a.war?'#ff785f':a.p.color;
+  const glow=x.createRadialGradient(a.x,a.y,1,a.x,a.y,67);
+  glow.addColorStop(0,color);glow.addColorStop(1,'transparent');
+  x.fillStyle=glow;x.fillRect(a.x-67,a.y-67,134,134);
+  x.beginPath();x.arc(a.x,a.y,10,0,Math.PI*2);x.fillStyle=color;x.fill();x.strokeStyle='#fff4db';x.lineWidth=3;x.stroke();
  }
  for(const a of points){
-  x.font='bold 34px Segoe UI';x.textAlign='center';x.lineWidth=10;x.strokeStyle='#071629';x.fillStyle=a.p.color;
-  const u=Math.max(105,Math.min(1295,a.x));
-  x.strokeText(a.p.name,u,a.y,203);x.fillText(a.p.name,u,a.y,203)
+  const u=Math.max(121,Math.min(1279,a.x));
+  let v=Math.max(30,Math.min(767,a.y-40));
+  for(let i=0;i<16&&labels.some(b=>Math.abs(b.u-u)<238&&Math.abs(b.v-v)<52);i++)
+    v=28+(v+26)%741;
+  labels.push({u,v});
+  x.beginPath();x.moveTo(a.x,a.y);x.lineTo(u,v);x.strokeStyle='#fff2ca';x.lineWidth=2;x.stroke();
+  x.fillStyle='#061725ed';x.fillRect(u-115,v-23,230,46);
+  x.fillStyle=a.war?'#ff856d':a.p.color;x.fillRect(u-115,v-23,5,46);
+  x.font='600 27px Segoe UI';x.textAlign='center';x.textBaseline='middle';
+  x.fillText((a.war?'⚔ ':'')+a.p.name,u,v,206)
  }
 }
+let atlasBase;
 if(document.getElementById('atlasTV')){
+ const layers=['relief.jpg','edges.png'].map(file=>{const img=new Image();img.src='/static/'+file;return img});
+ Promise.all(layers.map(img=>img.decode())).then(()=>{
+  atlasBase=document.createElement('canvas');atlasBase.width=1400;atlasBase.height=800;
+  const ctx=atlasBase.getContext('2d');
+  ctx.filter='saturate(1.22) contrast(1.1)';ctx.drawImage(layers[0],0,0,1400,800);
+  ctx.filter='none';ctx.globalCompositeOperation='screen';ctx.globalAlpha=.46;ctx.drawImage(layers[1],0,0,1400,800);
+  if(data?.enabled)mapTV(data)
+ }).catch(()=>{atlasBase=layers[0].naturalWidth?layers[0]:null});
  fetch('/static/sites.json').then(r=>r.json()).then(v=>{chartSites=v;if(data?.enabled)mapTV(data)}).catch(()=>{});
  setInterval(()=>{
   const banner=$('headline');

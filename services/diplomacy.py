@@ -10,7 +10,8 @@ LABEL = dict(
     war="Объявить войну",
     attack="Сражение · 300",
     peace="Предложить мир",
-    alliance="Союз",
+    alliance="Союз", secret="Тайный союз", pledge="Обещание не нападать",
+    betray="Нарушить обещание и объявить войну · −50 доверия",
     pact="Торговый договор",
     accept="Принять",
     decline="Отклонить",
@@ -46,11 +47,15 @@ def options(r, actor):
     else:
         result.append("aid")
         if not r.proposal and r.status == "neutral":
-            result.extend(["alliance", "pact"])
-        if (r.status != "neutral" and r.status != "sanction") or r.proposer == actor:
+            result.extend(["alliance", "pact", "secret", "pledge"])
+        if r.status in ("secret", "pledge", "alliance", "pact"):
+            result.append("betray")
+        if (r.status not in ("neutral","sanction","pledge")) or r.proposer == actor:
             result.append("reset")
         if r.status == "neutral" and not r.proposal:
             result.extend(["sanction", "war"])
+        elif r.status == "sanction":
+            result.append("war")
     return result
 
 
@@ -140,9 +145,22 @@ def deliver(event):
 
         publish(m.due, "Сражение · "+battle(a, b))
         return
-    if k in ("alliance", "pact", "peace"):
+    if k in ("alliance", "pact", "peace", "secret", "pledge"):
         r.proposal, r.proposer = k, a.id
         publish(m.due, prefix + "Предложение · " + LABEL[k], a.id, b.id)
+        return
+    secret = r.status == "secret" or r.proposal == "secret"
+    if k == "betray":
+        r.status, r.proposal, r.proposer = "war", None, None
+        r.score = max(-100, r.score - 50)
+        message = prefix + "Обещание нарушено · объявлена война"
+        if secret:
+            publish(m.due, message, a.id, b.id)
+            message = prefix + "Объявлена война"
+        from services.society import record
+        from game_time import DAY
+        record(m.due//DAY, "war", a, message)
+        publish(m.due, message)
         return
     peace=k=="accept" and r.proposal=="peace"
     if k in ("accept", "decline"):
@@ -158,6 +176,11 @@ def deliver(event):
         r.proposer = a.id if k == "sanction" else None
         r.proposal = None
         r.score = max(-100, r.score - 15)
+    if secret and k in ("accept","decline","reset"):
+        text={"accept":"Тайный союз заключён", "decline":"Тайный союз отклонён",
+              "reset":"Тайный союз отменён"}[k]
+        publish(m.due, prefix + text, a.id, b.id)
+        return
     manager = current_app.extensions.get("advisor")
     if manager and k in ("war", "accept", "sanction"):
         from copy import deepcopy
@@ -181,7 +204,7 @@ def deliver(event):
     from game_time import DAY
     if k in ("accept","aid"):
         from services.winter import diplomacy
-        diplomacy(a,k,prefix+message)
+        diplomacy(a,"peace" if peace else k,prefix+message)
     record(m.due//DAY,k,a,prefix+message+(" · "+LABEL[r.status] if k=="accept" else ""))
     publish(
         m.due,

@@ -35,6 +35,11 @@ intro.onpause=()=>el('playFilm').textContent='▶ Смотреть предыс�
 intro.onended=el('skipFilm').onclick=()=>cinema.close();
 cinema.onclose=()=>{intro.pause();localStorage.setItem('argo-film-seen','1');};
 function welcome(){
+  const target=location.hash.slice(1);
+  if(target==='atlas'||Object.hasOwn(chapters,target)||Object.hasOwn(destinations,target)){
+    history.replaceState(null,'',location.pathname+location.search);
+    showPanel(target);return
+  }
   if(!localStorage.getItem('argo-film-seen'))cinema.showModal();
 }
 function advice(d){

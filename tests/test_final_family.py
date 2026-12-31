@@ -98,3 +98,55 @@ def test_private_host_ui(app):
     assert b'id="resetGame"' not in h.get("/display").data
     assert b'id="resetGame"' not in h.get("/summit").data
     assert b'id="begin"' in h.get("/admin/").data
+
+
+def test_private_treaty_and_public_promise(app,clock):
+    from services.military import allied_support
+    h=new(app,True)
+    command(h,"lobby",True)
+    a,b,c=[enter(app,i) for i in range(3)]
+    command(h,"begin")
+    def send(client,kind,region,n):
+        r=client.post("/api/actions/mission",json=dict(kind=kind,body="",target=region,key=str(n)*32))
+        assert r.status_code==201,r.data
+        clock[0]+=7000000
+        tick()
+    send(a,"secret",1,1)
+    send(b,"accept",0,2)
+    assert a.get("/winter/notifications?desk=1").json["partners"][0]["status"]=="secret"
+    state=State.query.filter_by(region=0).one()
+    ally=State.query.filter_by(region=1).one()
+    ally.forces=40
+    assert allied_support(state)==8
+    db.session.rollback()
+    assert not c.get("/winter/state").json["relations"]
+    send(b,"betray",0,3)
+    assert a.get("/winter/notifications?desk=1").json["partners"][0]["score"]==-25
+    assert all(v["atWar"]==(v["region"] in (0,1)) for v in c.get("/api/atlas").json["states"])
+    assert "Тайный союз" not in str(c.get("/winter/notifications").json["items"])
+    assert "Тайный союз" not in str(c.get("/winter/state").json["reports"])
+    send(a,"pledge",2,4)
+    send(c,"accept",0,5)
+    assert any(r[2]=="pledge" for r in b.get("/winter/state").json["relations"])
+    assert "reset" not in a.get("/winter/notifications?desk=1").json["partners"][1]["options"]
+    send(a,"betray",2,6)
+    assert "Обещание нарушено" in b.get("/winter/notifications").json["items"][0]["body"]
+
+
+def test_shared_goal_and_ceremony(app,clock):
+    h=new(app,True)
+    command(h,"lobby",True)
+    a,b=[enter(app,i) for i in range(2)]
+    command(h,"begin")
+    assert "mission" not in a.get("/winter/state?view=summit").json["me"]
+    d=w.read()
+    w.illuminate(d,w.GOAL-1)
+    assert d["spirit"]<w.GOAL
+    k=next(iter(d["people"]))
+    w.reward(d,k,"peace")
+    w.save(d)
+    db.session.commit()
+    command(h,"mode",5)
+    info=b.get("/winter/state").json
+    assert info["won"] and info["awards"][k]=="Миротворец"
+    assert "Мирных договоров" in info["reasons"][k]

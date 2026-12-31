@@ -4,7 +4,7 @@ from models import Relation, State
 
 def allied_support(state):
     allies = Relation.query.filter(
-        Relation.status == "alliance",
+        Relation.status.in_(("alliance","secret")),
         (Relation.left == state.id) | (Relation.right == state.id),
     )
     return min(

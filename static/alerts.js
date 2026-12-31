@@ -8,7 +8,7 @@
  btn.onclick=()=>{list.hidden=!list.hidden;popup.hidden=true;unread=0;btn.textContent='Уведомления'};
  popup.onclick=()=>popup.hidden=true;
  function options(d){
-  if(!country)return;
+  if(!country||!choices)return;
   const sig=JSON.stringify(d.partners);
   if(sig===marked)return;
   marked=sig;partners=d.partners;
@@ -20,12 +20,14 @@
    const p=partners.find(v=>String(v.region)===country.value);
    if(!p){choices.textContent='Ожидаем другие страны';return}
    if(p.pending){choices.textContent=p.pending;return}
-   if(p.proposal&&!p.mine)choices.textContent=p.proposal;
+   const summary=document.createElement('p');
+   summary.textContent='Доверие '+p.score+(p.proposal?' · '+(p.mine?'Ожидаем ответа · ':'Предложение · ')+p.proposal:'');
+   choices.append(summary);
    for(const kind of p.options){
     const button=document.createElement('button');button.textContent=d.labels[kind];choices.append(button);
     button.onclick=async()=>{
      if(lock)return;
-     if(['war','attack','reset','sanction'].includes(kind)&&!confirm(d.labels[kind]+' · '+p.name+'?'))return;
+     if(['war','attack','reset','sanction','betray'].includes(kind)&&!confirm(d.labels[kind]+' · '+p.name+'?'))return;
      const body=kind==='message'?prompt('Сообщение для '+p.name):'';
      if(body===null)return;
      lock=true;

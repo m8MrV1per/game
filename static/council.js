@@ -2,7 +2,7 @@ let lastNotice,toastTimer,deskData,deskBusy=false,deskSignature='';
 const partner=()=>deskData?.partners.find(p=>p.region===+el('partner').value);
 function relationColor(id){
   const r=deskData?.partners.find(p=>p.region===id);
-  return ({alliance:'#39dabc',pact:'#55b5eb',sanction:'#e99446',war:'#db5952'})[r?.status]||'#758998';
+  return ({secret:'#bda2ff',pledge:'#91dfcb',alliance:'#39dabc',pact:'#55b5eb',sanction:'#e99446',war:'#db5952'})[r?.status]||'#758998';
 }
 function selectPartner(id){
   const p=deskData?.partners.find(p=>p.region===id);
@@ -32,7 +32,7 @@ el('partner').onchange=()=>{
 el('mail').onsubmit=e=>{e.preventDefault();mission('message');};
 async function mission(kind){
   if(deskBusy||!partner())return;
-  if(['war','attack'].includes(kind)&&!confirm(deskData.labels[k]+' · '+partner().name+'?'))return;
+  if(['war','attack','betray','reset'].includes(kind)&&!confirm(deskData.labels[k]+' · '+partner().name+'?'))return;
   deskBusy=true;
   const data={kind,target:partner().region,body:kind==='message'?el('letter').value:''};
   const memo='mission:'+el('who').textContent+JSON.stringify(data);

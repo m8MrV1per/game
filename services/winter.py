@@ -12,6 +12,7 @@ class Festival(db.Model):
     data = db.Column(db.JSON, nullable=False)
 
 
+GOAL = 60
 MODES = ["Активная игра", "Свободное общение", "Праздничный перерыв",
          "Международный саммит", "Глобальное событие", "Финальная церемония"]
 ROLES = ["Дипломат", "Журналист", "Организатор", "Загадочный гость", "Праздничный ведущий"]
@@ -91,7 +92,11 @@ def fresh():
 
 def read():
     row=db.session.get(Festival,1)
-    return deepcopy(row.data) if row else fresh()
+    d=deepcopy(row.data) if row else fresh()
+    for person in d["people"].values():
+        person.pop("mission",None)
+        person.pop("done",None)
+    return d
 
 
 def save(d):
@@ -111,7 +116,7 @@ def enroll(d,s,flag="✦",color="#efc979"):
     k=str(s.id)
     if k not in d["people"]:
         d["people"][k]=dict(name=s.name,flag=flag,color=color,stars=0,badges=[],
-            mission=MISSIONS[len(d["people"])%len(MISSIONS)],done=False,acts={})
+            acts={})
     return d["people"][k]
 
 
@@ -119,13 +124,12 @@ def reward(d,k,kind,amount=1):
     p=d["people"][k]
     p["stars"]+=amount
     p["acts"][kind]=p["acts"].get(kind,0)+1
-    if not p["done"] and kind in ("mission",*MISSIONS) and kind in ("mission",p["mission"]):
-        p["done"]=True
-        p["stars"]+=3
     illuminate(d,amount*2)
 
 
 def illuminate(d,points):
+    if d["spirit"] < GOAL <= d["spirit"]+points:
+        say(d,"Общая победа! Мы собрали 60% настроения. Играем до церемонии.")
     d["spirit"]=min(100,d["spirit"]+points)
     for level,title in PERKS.items():
         if d["spirit"]>=level and level not in d["unlocked"]:
@@ -142,7 +146,7 @@ def diplomacy(s,kind,text):
         return
     d=deepcopy(row.data)
     enroll(d,s)
-    reward(d,str(s.id),MISSIONS[0 if kind=="accept" else 3],2)
+    reward(d,str(s.id),"peace" if kind=="peace" else MISSIONS[0 if kind=="accept" else 3],2)
     say(d,text)
     save(d)
 
@@ -213,7 +217,8 @@ def midnight(d,t):
     d.update(midnight=True,show=t,test=0)
     for k,p in d["people"].items():
         p["badges"].append("Первопроходец 2027")
-        reward(d,k,"Полночь",5)
+        if d["mode"]!=5:
+            p["stars"]+=5
     say(d,d["greeting"])
 
 
@@ -301,19 +306,35 @@ def heartbeat(world,startup=False):
         save(d)
 
 
-def awards(d):
-    categories=[MISSIONS[0],MISSIONS[3],MISSIONS[1],"vote","room",MISSIONS[2],"mission","Полночь"]
-    available=set(range(8))
+def honors(d):
+    categories=[
+        ("peace","Миротворец","Мирных договоров"),
+        (MISSIONS[3],"Щедрый сосед","Отправлений помощи"),
+        (MISSIONS[0],"Дипломат","Принято договоров"),
+        (MISSIONS[1],"Тайный Санта","Подарков"),
+        (MISSIONS[2],"Архитектор будущего","Общих проектов"),
+        (MISSIONS[4],"Голос саммита","Обращений"),
+        (MISSIONS[5],"Автор девиза","Девизов"),
+        ("room","Душа компании","Заданий за столом"),
+        ("vote","Голос народа","Голосований")]
     result={}
-    for k,p in sorted(d["people"].items(),key=lambda x:-x[1]["stars"]):
-        scores=[p["acts"].get(c,0) for c in categories]
-        scores[4]+=p["acts"].get(MISSIONS[5],0)
-        scores[6]+=int(p["done"])
-        scores[7]+=1
-        if not available:
-            result[k]=("Посол зимних традиций" if len(result)==8 else "Хранитель общего огня" if len(result)==9 else "Посол доброй воли · "+p["name"])
-            continue
-        i=max(available,key=lambda j:scores[j])
-        available.discard(i)
-        result[k]=TITLES[i] if scores[i] else "Посол доброй воли · "+p["name"]
+    for key,title,label in categories:
+        candidates=[(p["acts"].get(key,0),p["stars"],k) for k,p in d["people"].items() if k not in result]
+        if candidates:
+            count,stars,k=max(candidates)
+            if count:
+                result[k]=(title,f"{label} · {count}  /  {stars} ★")
+    for k,p in d["people"].items():
+        if k not in result:
+            count,label=max((p["acts"].get(key,0),label) for key,_,label in categories)
+            reason=f"{label} · {count}" if count else "Участие в саммите"
+            result[k]=("Посол праздника · "+p["name"],f'{reason}  /  {p["stars"]} ★')
     return result
+
+
+def awards(d):
+    return {k:v[0] for k,v in honors(d).items()}
+
+
+def reasons(d):
+    return {k:v[1] for k,v in honors(d).items()}

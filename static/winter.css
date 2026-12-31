@@ -71,3 +71,9 @@ body[data-kind=display] main:has(#atlasTV:not([hidden])) #info>.tile:last-child{
 body[data-kind=display] main:has(#atlasTV:not([hidden])) #info img{max-width:210px}
 body[data-kind=display] #atlasTV{max-height:53vh;overflow:hidden}
 body[data-kind=display] #islandsTV{max-height:48vh;object-fit:contain;background-size:contain;background-repeat:no-repeat}
+
+.ministries{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:7px;margin:12px 0}
+.ministries a{display:grid;place-items:center;min-height:48px;color:#dcfffa;background:linear-gradient(125deg,#194458,#103044);border:1px solid #477889;border-radius:12px;text-decoration:none;font-weight:600}
+.ministries a:active{background:#087567}
+#goalCard{margin-top:12px;padding:14px 16px;background:#063d42;color:#c0fff0;line-height:1.55;border-left:4px solid #66e4ba;border-radius:8px}
+.medallion{margin:.5em auto;width:1.6em;height:1.6em;border:4px double #fff2ae;border-radius:50%;box-shadow:0 0 1em #ffbf4644;text-align:center;background:radial-gradient(circle at 30% 20%,#fff5b4,#e7a543 59%,#995326);font:700 clamp(38px,6vh,85px)/1.55 Georgia;color:#704219}

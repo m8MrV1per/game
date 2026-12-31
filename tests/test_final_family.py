@@ -140,8 +140,18 @@ def test_shared_goal_and_ceremony(app,clock):
     command(h,"begin")
     assert "mission" not in a.get("/winter/state?view=summit").json["me"]
     d=w.read()
-    w.illuminate(d,w.GOAL-1)
-    assert d["spirit"]<w.GOAL
+    w.illuminate(d,100)
+    assert not w.grid(d)["won"]
+    before=a.get("/winter/state?view=summit").json["resources"]
+    def contribute(c,key):
+        return c.post("/winter/play",json=dict(action="grid",resource=key)).status_code
+    assert contribute(a,"treasury")==200
+    assert contribute(a,"treasury")==409
+    assert contribute(b,"treasury")==409
+    assert contribute(b,"goods")==200
+    assert a.get("/winter/state?view=summit").json["resources"]["treasury"]==before["treasury"]-1500
+    d=w.read()
+    assert w.grid(d)["won"]
     k=next(iter(d["people"]))
     w.reward(d,k,"peace")
     w.save(d)
@@ -150,3 +160,26 @@ def test_shared_goal_and_ceremony(app,clock):
     info=b.get("/winter/state").json
     assert info["won"] and info["awards"][k]=="Миротворец"
     assert "Мирных договоров" in info["reasons"][k]
+
+
+def test_grid_war_and_pause(app,clock):
+    h=new(app,True)
+    command(h,"lobby",True)
+    players=[enter(app,i) for i in range(6)]
+    command(h,"begin")
+    def supply(i,key):
+        return players[i].post("/winter/play",json=dict(action="grid",resource=key)).status_code
+    command(h,"mode",2)
+    assert supply(0,"goods")==409
+    command(h,"mode",0)
+    for i,resource in enumerate(["goods","treasury","goods","treasury"]):
+        assert supply(i,resource)==200
+    assert w.grid(w.read())["won"]
+    a=players[0]
+    assert a.post("/api/actions/mission",json=dict(kind="war",body="",target=1,key="a"*32)).status_code==201
+    assert not a.get("/winter/state").json["won"]
+    clock[0]+=7000000
+    tick()
+    assert a.get("/winter/state").json["grid"]["wars"]==1
+    command(h,"mode",5)
+    assert not a.get("/winter/state").json["won"]

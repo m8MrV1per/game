@@ -168,7 +168,8 @@ def state():
             seen["sound"]=stamp
     data={k:d[k] for k in ("enabled","mode","spirit","target","test","show","greeting",
          "announcement","screen","midnight","santa","unlocked","sequence")}
-    data.update(goal=w.GOAL,won=d["spirit"]>=w.GOAL,now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
+    grid=w.grid(d)
+    data.update(grid=grid,won=grid["won"],now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
     from models import Relation, Bulletin
     from game_time import calendar
     data.update(gameClock=calendar(db.session.get(GameWorld,1).game_us),epoch=d.get("epoch",""),
@@ -203,6 +204,7 @@ def state():
         p=d["people"].get(k)
         if p:
             seen[k]=stamp
+            data["resources"]=dict(treasury=s.treasury,goods=s.goods,paid=d.get("gridPaid",{}).get(k,[]))
             data["wish"]=d.get("capsule",{}).get(k,"")
             dest=d["pairs"].get(k)
             data["me"]=dict(p,id=k,recipient=d["people"][dest]["name"] if dest else None,
@@ -286,7 +288,18 @@ def play():
         require(w.running(d,w.now()))
         k=str(s.id)
         p=w.enroll(d,s)
-        if b.get("action")=="gift":
+        if b.get("action")=="grid":
+            key=b.get("resource")
+            require(isinstance(key,str) and key in w.COSTS,400)
+            paid=d.setdefault("gridPaid",{}).setdefault(k,[])
+            goal=w.grid(d)
+            cost=w.COSTS[key]
+            require(key not in paid and goal["amounts"][key]<goal["need"] and getattr(s,key)>=cost)
+            setattr(s,key,getattr(s,key)-cost)
+            paid.append(key)
+            w.reward(d,k,"grid",2)
+            w.say(d,s.name+(" • финансирование сети" if key=="treasury" else " • оборудование для сети"))
+        elif b.get("action")=="gift":
             require(d["santa"]=="active" and k in d["pairs"] and k not in d["gifts"])
             n=number(b.get("goods",0),0,10)
             require(n<=s.goods and b.get("card") in CARDS)
@@ -310,7 +323,7 @@ def draft(d):
     app=current_app._get_current_object()
     title=d["event"]["title"] if d["event"] else "Новогодний саммит"
     fallback=["Приветствуем делегации! Предложите соседям общий проект.",
-              "У саммита "+str(len(d["people"]))+" делегаций. Праздничное настроение уже "+str(d["spirit"])+"%!",
+              "У саммита "+str(len(d["people"]))+" делегаций. Обсудите восстановление энергосети.",
               "Предлагаю вместе придумать название зимнего союза.",
               "Загадка вечера. Что зимой растёт вниз головой? Сосулька!",w.GREET][d["role"]]
     require(not app.extensions.get("writing"))

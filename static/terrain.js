@@ -1,7 +1,7 @@
 // World coordinates: X east, Y elevation, Z south.
 async function buildLandscape(canvas,film=false,lite=false){
  const T=THREE;
- const renderer=new T.WebGLRenderer({canvas,antialias:!film&&!lite,preserveDrawingBuffer:film,alpha:false});
+ const renderer=new T.WebGLRenderer({canvas,antialias:!film,preserveDrawingBuffer:film,alpha:false});
  const world=new T.Scene(),camera=new T.PerspectiveCamera(42,1,.25,650);
  const urls=['height.png','zones.png','relief.jpg','edges.png','grain.jpg','strata.png'];
  const images=await Promise.all(urls.map(async path=>{
@@ -19,7 +19,7 @@ async function buildLandscape(canvas,film=false,lite=false){
  }
  function height(x,z){return (heights[index(x,z)]||0)/24;}
  function zone(x,z){return (zones[index(x,z)]||0)-1;}
- const density=film?1.6:lite?2.4:6;
+ const density=film?1.6:lite?3.2:6;
  const stride=175*density+1;
  const ground=new T.PlaneGeometry(175,100,stride-1,100*density);
  ground.rotateX(-Math.PI/2);
@@ -27,13 +27,21 @@ async function buildLandscape(canvas,film=false,lite=false){
  for(let i=0;i<pos.count;i++){
    const x=pos.getX(i),z=pos.getZ(i),h=height(x,z);
    const peak=profile[index(x,z)+2]*10/255;
-   pos.setY(i,film?h:T.MathUtils.lerp(h,peak,T.MathUtils.smoothstep(h,1.5,2.4)));
+   let elevated=T.MathUtils.lerp(h,peak,T.MathUtils.smoothstep(h,1.5,2.4));
+   const capital=sites[zone(x,z)];
+   if(!film&&capital&&h>.18&&Math.abs(x-capital[0])<3.6&&Math.abs(z-capital[1])<3.6){
+     const delta=Math.hypot(x-capital[0],z-capital[1]);
+     const flatten=(1-T.MathUtils.smoothstep(delta,1.32,3.55))*T.MathUtils.smoothstep(h,.18,.52);
+     elevated=T.MathUtils.lerp(elevated,height(...capital),flatten*.93);
+   }
+   pos.setY(i,film?h:elevated);
  }
  ground.computeVertexNormals();
  const tex=images.map(im=>{const t=new T.Texture(im);t.needsUpdate=true;return t});
  tex[1].magFilter=tex[1].minFilter=T.NearestFilter;
  tex[4].wrapS=tex[4].wrapT=T.RepeatWrapping;
  tex[4].anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ for(const i of [2,3,5])tex[i].anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  const colors=Array.from({length:31},()=>new T.Vector3());
  const uniforms={lightMode:{value:+lite},strata:{value:tex[5]},grain:{value:tex[4]},land:{value:tex[2]},zones:{value:tex[1]},edges:{value:tex[3]},tints:{value:colors},focus:{value:-1},time:{value:0},night:{value:0},water:{value:0},movie:{value:+film}};
  const material=new T.ShaderMaterial({uniforms,vertexShader:`
@@ -44,7 +52,8 @@ async function buildLandscape(canvas,film=false,lite=false){
  uniform vec3 tints[31];varying vec3 slope;varying vec2 v;varying float h;varying float dist;
  void main(){
  vec3 c=texture2D(land,v).rgb;
- float reg=floor(texture2D(zones,v).r*255.+.5);
+ vec2 shore=texture2D(grain,v*vec2(56.,32.)).rg-.5;
+ float reg=floor(texture2D(zones,v+shore*vec2(.00062,.0011)).r*255.+.5);
  float wave=sin(v.y*1340.+sin(v.x*423.+time)*2.+time*2.)*sin(v.x*136.+time);
  if(reg<.5||h<water){
    float depth=texture2D(strata,v).r;
@@ -54,7 +63,7 @@ async function buildLandscape(canvas,film=false,lite=false){
    vec2 swell=texture2D(grain,sea*vec2(.03,.095)-drift*.41).gb-.5;
    float wobble=dot(swell,vec2(.042,.038))+ripple.x*.016;
    float depthNoise=depth+wobble;
-   vec3 blue=mix(vec3(.078,.64,.65),vec3(.025,.31,.43),smoothstep(.06,.48,depthNoise));
+   vec3 blue=mix(vec3(.115,.585,.59),vec3(.034,.32,.45),smoothstep(.035,.38,depthNoise));
    c=mix(blue,vec3(.047,.165,.271),smoothstep(.28,.92,depthNoise));
    vec3 normal=normalize(vec3((ripple+swell*.68)*vec2(.31,.43),1.)).xzy;
    vec3 viewDir=normalize(cameraPosition-vec3(sea.x-87.5,h,50.-sea.y));
@@ -64,10 +73,12 @@ async function buildLandscape(canvas,film=false,lite=false){
    c+=vec3(1.,.88,.62)*(.65*pow(glint,380.)+.095*pow(glint,36.));
    float surf=1.-smoothstep(.095,.22,depthNoise);
    float breaker=smoothstep(.57,.98,sin(depthNoise*83.-time*2.1+swell.g*3.));
-   c=mix(c,vec3(.83,.98,.92),surf*(.21+breaker*.57+ripple.r*.29));
+   c=mix(c,vec3(.83,.98,.92),surf*(.11+breaker*.48+ripple.r*.21));
    float foam=smoothstep(.76,.99,sin(113.*depthNoise+1.6*swell.r-time*1.6));
-   c=mix(c,vec3(.71,.96,.96),foam*(1.-smoothstep(.045,.205,depth))*.32);
-   c+=.019*wave+vec3(.035,.085,.098)*(ripple.g+swell.g);
+   c=mix(c,vec3(.71,.96,.96),foam*(1.-smoothstep(.045,.205,depth))*.18);
+   float sunpath=pow(max(0.,dot(normalize(viewDir+normalize(vec3(-.6,.38,-.72))),normal)),90.);
+   c+=vec3(.95,.78,.48)*sunpath*.24*(1.-smoothstep(20.,95.,dist));
+   c+=.012*wave+vec3(.035,.085,.098)*(ripple.g+swell.g);
    if(movie>.5&&h<water&&reg>.5)c=mix(vec3(.045,.21,.33),vec3(.17,.62,.65),smoothstep(0.,water,h));
 
  }else if(movie<.5){
@@ -215,6 +226,7 @@ async function buildLandscape(canvas,film=false,lite=false){
  sun.shadow.normalBias=.0015;sun.shadow.bias=-.000035;
  world.add(sun.target);
  function grade(x,z){
+   if(Math.abs(x)>=87.5||Math.abs(z)>=50)return 0;
    const u=(x+87.5)*density,v=(z+50)*density,i=Math.floor(u),j=Math.floor(v);
    const a=u-i,b=v-j,k=i+j*stride;
    const h=n=>pos.getY(n);
@@ -312,7 +324,7 @@ async function buildLandscape(canvas,film=false,lite=false){
    function group(g,n){
      const m=batch(g,n);district.add(m);m.castShadow=m.receiveShadow=true;return m;
    }
-   const stone=group(new T.BoxGeometry(),6000),walls=group(new T.BoxGeometry(),800);
+   const stone=group(new T.BoxGeometry(),8200),walls=group(new T.BoxGeometry(),800);
    const roofShape=new T.CylinderGeometry(.35,.76,1,4).rotateY(Math.PI/4);
    const rp=roofShape.attributes.position;
    for(let v=0;v<rp.count;v++)if(rp.getY(v)>0)rp.setZ(v,rp.getZ(v)*.06);
@@ -331,7 +343,23 @@ async function buildLandscape(canvas,film=false,lite=false){
      `);
    };
    const round=group(new T.CylinderGeometry(.5,.5,1,lite?6:16),700);
-   const leaves=group(new T.IcosahedronGeometry(.5,lite?0:1),2200);
+   const crownGeo=new T.IcosahedronGeometry(.5,lite?1:2);
+   const cv=crownGeo.attributes.position;
+   for(let i=0;i<cv.count;i++){
+     const a=cv.getX(i),b=cv.getY(i),c=cv.getZ(i);
+     const t=1+.09*Math.sin(18*a+5*b)*Math.cos(15*c-3*a)+.06*Math.sin(b*22+c*7);
+     cv.setXYZ(i,a*t,b*t,c*t)
+   }
+   crownGeo.computeVertexNormals();
+   const leaves=group(crownGeo,2400);
+   leaves.material.onBeforeCompile=shader=>{
+     shader.vertexShader='varying float sunTip;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsunTip=position.y+.5;');
+     shader.fragmentShader='varying float sunTip;\n'+shader.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(vec3(.32,.44,.51),vec3(1.48,1.27,.85),sunTip);');
+   };
+   const dome=group(new T.SphereGeometry(.5,36,22),2);
+   dome.material=new T.MeshStandardMaterial({roughness:.48,metalness:.15});
+   const trim=group(new T.CylinderGeometry(.5,.5,1,32),32);
+   trim.material.flatShading=false;
    // Facade windows follow the actual floor count of each building.
    walls.material.onBeforeCompile=shader=>{
      shader.uniforms.darkness=uniforms.night;
@@ -344,11 +372,18 @@ async function buildLandscape(canvas,film=false,lite=false){
        if(abs(side.y)<.5){
         vec2 p=vec2(abs(side.x)>.5?local.z:local.x,local.y);
         vec2 f=abs(fract(p/vec2(.045,.065)+.5)-.5);
-        if(f.y>.45)diffuseColor.rgb*=.72;
+        float width=max(fwidth(p.x)/.045,fwidth(p.y)/.065);
+        float fine=1.-smoothstep(.13,.56,width);
+        float masonry=cos(p.y*760.)*cos(p.x*260.+floor(p.y*119.)*3.14);
+        diffuseColor.rgb*=1.+.043*masonry*fine;
+        if(f.y>.45)diffuseColor.rgb*=.8;
         if(f.x<.35&&f.y<.34){
           float hash=fract(sin(dot(floor(p/vec2(.045,.065)+.5),vec2(12.73,37.83)))*187.2);
           if(f.x<.28&&f.y<.26&&hash>.42&&f.x>.026)litWindow=hash*darkness;
-          diffuseColor.rgb*=f.x>.29||f.y>.28||f.x<.025?vec3(.62):vec3(.105,.235,.32)+.05*sin(floor(p.y/.065)*9.);
+          vec3 glass=mix(vec3(.055,.108,.15),vec3(.34,.55,.69),clamp(.42+p.y*1.6+.15*hash,0.,1.));
+          float slat=step(.49,hash)*step(f.y,.16)*.08;
+          vec3 pane=(f.x>.29||f.y>.28||f.x<.025)?vec3(.75):glass+slat;
+          diffuseColor.rgb*=mix(vec3(.43),pane,fine);
         }
        }`).replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=litWindow*vec3(1.55,.76,.22);');
    };
@@ -368,7 +403,7 @@ async function buildLandscape(canvas,film=false,lite=false){
    function tree(x,z){
      const h=.12+rand()*.1,y=grade(x,z);
      place(round,x,y+h*.24,z,.021,h*.55,.021,0x645039);
-     const crown=rand()<.5?0x38734a:0x829c47;
+     const crown=rand()<.5?0x357453:0x73974b;
      for(let k=0;k<4;k++){
        const a=x*16+k*2.39;
        place(leaves,x+.17*h*Math.cos(a),y+h*(.62+.079*k),z+.16*h*Math.sin(a),h*.53,h*.61,h*.49,crown,a);
@@ -402,6 +437,10 @@ async function buildLandscape(canvas,film=false,lite=false){
      }
      tree(x+.225,z-.21);
      if(r<1.6){
+       tree(x-.218,z+.217);
+       if(i!==0)tree(x+.213,z+.218)
+     }
+     if(r<1.6){
        for(let q=-2;q<=2;q++){
          const px=x+q*.046;
          strip(px,z-.384,0,1,.021,.078,0xebe4ce,.038);
@@ -414,7 +453,15 @@ async function buildLandscape(canvas,film=false,lite=false){
        for(let k=-3;k<=3;k++)place(round,x+k*.052,y+.22,z+.163,.026,.29,.026,0xfff4dd);
        place(stone,x,y+.37,z,.436,.045,.36,0xffefd6);
        place(round,x,y+.44,z,.22,.11,.22,0xe2d6c3);
-       place(leaves,x,y+.49,z,.248,.24,.248,0x418080);
+       place(dome,x,y+.492,z,.226,.217,.226,0x36797b);
+       for(const [h,w] of [[.391,.258],[.415,.233],[.482,.24],[.498,.231],[.598,.068],[.612,.049]])
+         place(trim,x,y+h,z,w,.012,w,h>.49?0xd4ae64:0xfff0d7);
+       for(let n=0;n<16;n++){
+         const a=n*Math.PI/8;
+         place(round,x+.11*Math.cos(a),y+.45,z+.11*Math.sin(a),.011,.063,.011,0xfff5dd)
+       }
+       for(let n=0;n<5;n++)place(stone,x,y+.025+n*.012,z+.232-n*.012,.26,.024,.044,0xe2d6c3);
+       place(stone,x,y+.145,z+.148,.067,.124,.012,0x402c24);
        place(round,x,y+.638,z,.018,.104,.018,0xf2bc59);
        continue;
      }
@@ -430,7 +477,7 @@ async function buildLandscape(canvas,film=false,lite=false){
        place(walls,x,y+.09,z,.44,.25,.24,0xffcb78);
        place(roofs,x,y+.26,z,.44,.1,.24,0x435e76);continue;
      }
-     if(r>1&&rand()<.13){for(let k=0;k<6;k++)tree(x+rand()*.4-.2,z+rand()*.4-.2);continue;}
+     if(r>.66&&rand()<.17){for(let k=0;k<6;k++)tree(x+rand()*.4-.2,z+rand()*.4-.2);continue;}
      for(const a of [-.117,.117])for(const b of [-.117,.117]){
        const u=x+a,v=z+b,y=grade(u,v);
        if(r>1.8&&rand()<.33){tree(u,v);continue;}
@@ -438,14 +485,28 @@ async function buildLandscape(canvas,film=false,lite=false){
        const w=.145+rand()*.059,d=.14+rand()*.062;
        const col=[0xf1dfbc,0xc8ae97,0xe6e1d7,0xb88563,0xe5c689][Math.floor(rand()*5)];
        place(walls,u,y+h/2-.04,v,w,h+.08,d,h>.39?0x9cbdcb:col);
-       if(h<.27){
+       const side=b<0?-1:1;
+       place(stone,u,y+.042,v+side*d*.506,.033,.059,.009,0x403635);
+       place(stone,u,y+.075,v+side*(d*.5+.009),.057,.006,.026,h<.27?0x934135:0x3c5962);
+       place(stone,u,y+.018,v,w+.005,.022,d+.005,0x948b7d);
+       if(h<.27||h<.39&&rand()<.48){
          place(roofs,u,y+h+.044,v,w,.09,d,[0xad5032,0x804035,0x45535e][Math.floor(rand()*3)]);
          place(stone,u+w*.26,y+h+.076,v,.024,.098,.024,0xb79a80);
          place(stone,u,y+h-.004,v,w*1.07,.012,d*1.07,0x463c32);
        }
        else{
          place(stone,u,y+h,v,w+.01,.023,d+.01,0xd1cdc0);
-         place(stone,u,y+h+.029,v,w*.52,.048,d*.51,0x838988);
+         const rooftop=rand();
+         if(rooftop<.4){
+           place(stone,u-w*.14,y+h+.029,v,w*.35,.044,d*.43,0x848887);
+           for(let n=-1;n<=1;n++)place(stone,u+w*.26,y+h+.02,v+n*d*.22,w*.29,.011,d*.185,0x304960)
+         }else if(rooftop<.73){
+           place(stone,u,y+h+.037,v,w*.79,.058,d*.75,0xcac0ad);
+           place(stone,u,y+h+.072,v,w*.83,.012,d*.79,0xf1e3cc);
+         }else{
+           place(stone,u,y+h+.016,v,w*.84,.012,d*.86,0x647950);
+           place(stone,u,y+h+.025,v,w*.51,.013,d*.42,0x928572)
+         }
          for(let level=.11;level<h-.03;level+=.13)
            place(stone,u,y+level,v+d*.52,w*.86,.011,.031,0xd4cbb9);
          if(h>.46)place(stone,u,y+h+.105,v,.006,.136,.006,0x3f454f);
@@ -562,7 +623,18 @@ async function buildLandscape(canvas,film=false,lite=false){
        vec3 halo=texture2D(picture,v+ray*(1.+k*.87)).rgb;
        glow+=max(halo-vec3(.46-.29*night),vec3(0.));
      }
-     c*=1.-.65*contact/24.;
+     // Smooth high-contrast silhouettes before grading.
+     vec3 leftC=texture2D(picture,v-vec2(pixel.x,0.)).rgb;
+     vec3 rightC=texture2D(picture,v+vec2(pixel.x,0.)).rgb;
+     vec3 upC=texture2D(picture,v+vec2(0.,pixel.y)).rgb;
+     vec3 downC=texture2D(picture,v-vec2(0.,pixel.y)).rgb;
+     vec3 weights=vec3(.21,.72,.07);
+     vec2 edge=vec2(dot(upC-downC,weights),dot(leftC-rightC,weights));
+     float strength=length(edge);
+     vec2 along=pixel*edge/max(.001,strength)*.82;
+     vec3 aa=(texture2D(picture,v+along).rgb+texture2D(picture,v-along).rgb)*.5;
+     c=mix(c,aa,.41*smoothstep(.04,.31,strength));
+     c*=1.-.81*contact/24.;
      c+=glow*(.19+.59*night)/24.;
      float farMist=smoothstep(.86,2.4,z/distanceToEye);
      float close=1.-smoothstep(27.,105.,distanceToEye);
@@ -571,9 +643,12 @@ async function buildLandscape(canvas,film=false,lite=false){
      c*=mix(vec3(1.),vec3(1.38,.92,.79),amber);
      c+=amber*vec3(.24,.065,.016)*pow(max(0.,v.y*.67+(1.-v.x)*.33),4.);
      c=mix(c,sky,farMist*(.055+.31*close));
+     c=mix(c,sky,close*.18*smoothstep(1.2,3.8,z/distanceToEye));
+     c*=vec3(1.045,1.012,.98);
+     c=c/(1.+.25*max(c-.68,vec3(0.)));
      c=pow(max(c,vec3(0.)),vec3(.4545));
      c=mix(vec3(dot(c,vec3(.21,.72,.07))),c,1.08);
-     c=(c-.45)*1.045+.45;
+     c=(c-.45)*1.06+.45; c*=1.-.21*dot(v-.5,v-.5);
      c+=vec3(.005,.013,.024)*(1.-c.r);
      gl_FragColor=vec4(c,1.);
    }`});
@@ -619,6 +694,22 @@ async function buildLandscape(canvas,film=false,lite=false){
 
  function view(x,z,dist,angle,tilt,time,night=0,flood=0){
    const elevation=film?0:grade(x,z)*T.MathUtils.smoothstep(38-dist,0,28);
+   // Keep the entire near plane above ridges, including the edges of a wide screen.
+   if(!film&&dist<42){
+     const reach=dist*Math.cos(tilt),dx=Math.sin(angle),dz=Math.cos(angle);
+     let pitch=tilt;
+     for(let i=1;i<=26;i++){
+       const t=i/26,r=t*reach;
+       for(const side of [-1,-.5,0,.5,1]){
+         const offset=side*(.21+Math.min(1.3,dist*(1-t)*.48*camera.aspect));
+         const h=grade(x+dx*r+dz*offset,z+dz*r-dx*offset);
+         const clearance=(.22+.84*t)*T.MathUtils.smoothstep(r,.5,1.8);
+         const required=Math.atan2(h+clearance-elevation,r);
+         pitch=Math.max(pitch,T.MathUtils.lerp(tilt,required,T.MathUtils.smoothstep(t,.12,.58)));
+       }
+     }
+     tilt=T.MathUtils.lerp(pitch,tilt,T.MathUtils.smoothstep(dist,30,42));
+   }
    camera.position.set(x+dist*Math.cos(tilt)*Math.sin(angle),elevation+dist*Math.sin(tilt),z+dist*Math.cos(tilt)*Math.cos(angle));
    camera.lookAt(x,elevation,z);camera.updateMatrixWorld();
    uniforms.time.value=time;uniforms.night.value=night;uniforms.water.value=flood;
@@ -639,7 +730,7 @@ async function buildLandscape(canvas,film=false,lite=false){
        if(sun.userData.low!==lowSun){
          sun.userData.low=lowSun;sun.shadow.needsUpdate=true;
        }
-       sun.position.y=lowSun?6.5:15;
+       sun.position.y=lowSun?6.5:10.4;
        sun.color.lerp(new T.Color(0xffad6b),evening);
        sun.intensity+=evening*1.25;
        sky.color.lerp(new T.Color(0xdac6ed),evening*.6);

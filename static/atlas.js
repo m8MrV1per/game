@@ -81,7 +81,7 @@ function goHome(close){
 el('visitCity').onclick=()=>{
  const [x,z]=display.sites[selected%30];
  if(zoomLevel>display.cityZoom*.53&&Math.hypot(x-x0,z-z0)<5)fly(x,z,3.1,.81,0);
- else fly(x,z,display.cityZoom,.46,.54,1180);
+ else fly(x,z,display.cityZoom,.53,.57,1180);
 };
 el('rotate').onclick=()=>fly(x0,z0,zoomLevel,tilt,(flight?.to[4]??yaw)+Math.PI/6,360);
 function resetCamera(){flight=null;yaw=0;x0=z0=0;zoomLevel=1;tilt=1.08;display?.paint();}
@@ -121,7 +121,7 @@ atlas.onpointerup=e=>{
 };
 atlas.onpointercancel=()=>{grab=null;};
 const quality=el('eco');
-quality.value=localStorage.getItem('worldQualityV2')||'lite';
+quality.value=localStorage.getItem('worldQualityV2')||(matchMedia('(pointer:coarse)').matches?'lite':'high');
 quality.onchange=()=>{
  localStorage.setItem('worldQualityV2',quality.value);
  location.reload();
@@ -317,7 +317,7 @@ async function initDisplay(){
    w=atlas.clientWidth;h=atlas.clientHeight;
    span=Math.max(177,96*w/h);
    if(w<650)span=181;
-   const ratio=Math.min(devicePixelRatio,saving ? 1 : 1.5,Math.sqrt((saving?720000:3000000)/(w*h)));
+   const ratio=Math.min(Math.max(devicePixelRatio,saving?1:1.28),saving?1.6:2,Math.sqrt((saving?1550000:4200000)/(w*h)));
    if(scene)scene.size(Math.round(w*ratio),Math.round(h*ratio));
    else{atlas.width=w;atlas.height=h;}
    paint();
@@ -370,7 +370,7 @@ async function initDisplay(){
    const p=ray.intersectObject(scene.mesh)[0]?.point;
    return p?scene.zone(p.x,p.z):-1;
  }
- display={volume:!!scene,get cityZoom(){return scene?span/(2*Math.tan(21*Math.PI/180)*Math.min(w/h,1.8)*6.8):span/10;},sites,paint,highlight,update,hit,get span(){return span;}};
+ display={volume:!!scene,get cityZoom(){return scene?span/(2*Math.tan(21*Math.PI/180)*Math.min(w/h,1.8)*5.5):span/10;},sites,paint,highlight,update,hit,get span(){return span;}};
  new ResizeObserver(resize).observe(atlas);
  resize();update();selectLand(selected,false);
 }

@@ -1,3 +1,11 @@
+function gridTitle(d){
+ if(d.mode===5)return d.won?'Общая победа · сеть восстановлена':'Кризис не преодолён';
+ return d.won?'Сеть готова · сохраните мир до финала':'Энергетический кризис'
+}
+function gridReport(d){
+ const g=d.grid,part=k=>g.amounts[k]*g.costs[k]+'/'+g.need*g.costs[k];
+ return 'Казна проекта '+part('treasury')+' · Товары '+part('goods')+' · Войн '+g.wars+(g.pending?' · Объявлений в пути '+g.pending:'')
+}
 const $=id=>document.getElementById(id),kind=document.body.dataset.kind,admin=kind==='host'&&document.body.dataset.host==='1',tv=kind==='display';
 let data,delta=0,first=true,last='',pending=false,busy=false,alertTimer,lesson=0,source=0;
 const el=(tag,txt='',cls='')=>{let e=document.createElement(tag);e.className=cls;e.textContent=txt;return e};
@@ -96,7 +104,7 @@ if(kind==='summit'){
  $('erase').onclick=async()=>{if(await post('play',{action:'wish',message:''}))$('wish').value=''};
  $('send').onclick=()=>post('play',{action:'gift',message:$('note').value,card:$('card').value,goods:+$('goods').value});
  $('teach').onclick=()=>{
-  const steps=['1 / 3 · Возьмите флаг и представьте страну за столом.','2 / 3 · Голосуйте одним касанием. В заданиях за столом телефон не нужен, ведущий отметит участие.','3 / 3 · Собирайте звёзды вместе, отправьте открытку Тайного Санты и возвращайтесь к беседе.'];
+  const steps=['1 / 3 · Возьмите флаг и представьте страну за столом.','2 / 3 · Голосуйте одним касанием. В заданиях за столом телефон не нужен, ведущий отметит участие.','3 / 3 · Разделите поставки и расходы на энергосеть. Завершите войны до финала.'];
   $('lesson').textContent=steps[lesson++%3];$('teach').textContent=lesson%3?'Дальше':'Повторить';
  };
 }
@@ -170,7 +178,20 @@ function paint(d,slide){
     if(!$('wish').dataset.loaded){$('wish').value=d.wish||'';$('wish').dataset.loaded='1'}
     $('wishState').textContent=d.wish?'Сохранено · '+d.wish:'';
     $('identity').textContent=p.flag+' '+p.name+' · '+p.stars+' ★';$('identity').style.color=p.color;
-    $('goalCard').textContent=(d.won?'Общая победа! ':d.mode===5?'Итог вечера · ':'Вместе до '+d.goal+'% · ')+d.spirit+'% настроения'+(d.mode===5?'':' · Голосуйте (+2%), помогайте соседям и принимайте публичные договоры (+4%).');
+    const card=$('goalCard'),g=d.grid;
+    card.replaceChildren(el('strong',gridTitle(d)),el('p','К финалу восстановите энергосеть и завершите все войны. Разделите расходы между странами.'),el('p',gridReport(d)));
+    if(d.mode!==5){
+      for(const [key,name] of [['treasury','монет'],['goods','товаров']]){
+        const price=g.costs[key],paid=d.resources.paid.includes(key),full=g.amounts[key]>=g.need;
+        const label=price+' '+name;
+        const b=button(paid?'Внесено · '+label:full?'Собрано · '+name:'Внести '+label,()=>{
+          if(confirm('Передать в общий проект '+label+' из запасов страны? Вернуть взнос нельзя.'))post('play',{action:'grid',resource:key})
+        });
+        b.disabled=!d.canPlay||paid||full||d.resources[key]<price;
+        card.append(b)
+      }
+      card.append(el('small','В наличии · '+d.resources.treasury+' монет и '+d.resources.goods+' товаров'))
+    }
     $('gift').hidden=!p.recipient||p.sent||d.santa!=='active';
     $('recipient').textContent='Подготовьте подарок для страны '+p.recipient;
    }
@@ -185,8 +206,7 @@ function paint(d,slide){
  }
  info.hidden=false;
  if(tv&&d.tvPin)stage.append(el('p','Код подключения экрана для ведущего · '+d.tvPin));
- const meter=el('progress');meter.max=100;meter.value=d.spirit;
- stage.append(el('small',d.modeName+' · '+(d.won?'Общая победа':'Общая цель '+d.goal+'%')+' · Сейчас '+d.spirit+'%'),meter);
+ stage.append(el('small',d.modeName+' · '+gridTitle(d)),el('p',gridReport(d)));
  if(d.enabled&&!d.midnight&&!d.rehearsal&&d.target-d.now<=300)stage.append(el('h1','До полуночи меньше пяти минут. Встречаем Новый год вместе!'));
  if(d.announcement)stage.append(el('h2',d.announcement));
  const event=d.event,show=!tv||d.screen==='event'||d.screen==='auto'||d.mode===4;
@@ -208,7 +228,7 @@ function paint(d,slide){
   const entries=Object.entries(d.awards);
   if(entries.length){
    const [key,title]=entries[Math.floor(d.now/5)%entries.length];
-   stage.replaceChildren(el('small',(d.won?'ОБЩАЯ ПОБЕДА':'ИТОГ ВЕЧЕРА')+' · '+d.spirit+'% / ЦЕЛЬ '+d.goal+'%'),el('div','✦','medallion'),el('h1',d.people[key].name),el('h2',title),el('p',d.reasons[key]));
+   stage.replaceChildren(el('small',gridTitle(d)+' · '+gridReport(d)),el('div','✦','medallion'),el('h1',d.people[key].name),el('h2',title),el('p',d.reasons[key]));
    info.hidden=true;return;
   }
  }
@@ -248,7 +268,7 @@ function paint(d,slide){
  $('export').hidden=d.mode!==5;
 }
 $('export').onclick=()=>{
- const a=el('a');a.href=URL.createObjectURL(new Blob(['WORLD 2027\nНастроение '+data.spirit+'%\n'+$('info').firstChild.innerText],{type:'text/plain;charset=utf-8'}));a.download='World-2027.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
+ const a=el('a');a.href=URL.createObjectURL(new Blob(['WORLD 2027\n'+gridTitle(data)+' · '+gridReport(data)+'\n'+$('info').firstChild.innerText],{type:'text/plain;charset=utf-8'}));a.download='World-2027.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 };
 async function refresh(){
  if(pending||$('pairing')||document.hidden)return;
@@ -355,7 +375,7 @@ function showTown(d){
 }
 $('printPaper').onclick=()=>{
  const d=data,paper=$('paper');
- paper.replaceChildren(el('small','СЕМЕЙНЫЙ ВЫПУСК     /     1 ЯНВАРЯ 2027'),el('h1','WORLD TIMES'),el('h2','Как мы встретили Новый год'),el('p',Object.keys(d.people).length+' делегаций · '+d.history.length+' событий · '+d.spirit+'% настроения'),el('p',d.greeting));
+ paper.replaceChildren(el('small','СЕМЕЙНЫЙ ВЫПУСК     /     1 ЯНВАРЯ 2027'),el('h1','WORLD TIMES'),el('h2','Как мы встретили Новый год'),el('p',Object.keys(d.people).length+' делегаций · '+d.history.length+' событий · '+gridTitle(d)+' · '+gridReport(d)),el('p',d.greeting));
  const add=(title,rows)=>{if(rows.length)paper.append(el('h2',title),...rows.map(t=>el('p',t)))};
  add('Герои вечера',Object.entries(d.awards).map(([k,v])=>d.people[k].name+' — '+v+' · '+d.reasons[k]));
  add('Наши решения',d.history.map(e=>e.title+' · '+(e.options.map((o,i)=>o+' — '+e.counts[i]).join(', ')||'Участников — '+e.approved)));

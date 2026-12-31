@@ -77,3 +77,5 @@ body[data-kind=display] #islandsTV{max-height:48vh;object-fit:contain;background
 .ministries a:active{background:#087567}
 #goalCard{margin-top:12px;padding:14px 16px;background:#063d42;color:#c0fff0;line-height:1.55;border-left:4px solid #66e4ba;border-radius:8px}
 .medallion{margin:.5em auto;width:1.6em;height:1.6em;border:4px double #fff2ae;border-radius:50%;box-shadow:0 0 1em #ffbf4644;text-align:center;background:radial-gradient(circle at 30% 20%,#fff5b4,#e7a543 59%,#995326);font:700 clamp(38px,6vh,85px)/1.55 Georgia;color:#704219}
+
+#goalCard strong{font-size:1.15em;color:#ffdc95}#goalCard small{display:block;margin-top:8px}#goalCard p{margin:5px 0}#goalCard button{margin:4px 6px 0 0}

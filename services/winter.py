@@ -12,7 +12,24 @@ class Festival(db.Model):
     data = db.Column(db.JSON, nullable=False)
 
 
-GOAL = 60
+COSTS = {"treasury": 1500, "goods": 15}
+
+
+def grid(d):
+    from models import Relation, Mission
+    if d["mode"]==5 and "gridResult" in d:
+        return d["gridResult"]
+    ids=[int(k) for k in d["people"]]
+    need=max(1,(len(ids)+2)//3)
+    paid=d.get("gridPaid",{})
+    amounts={key:sum(key in paid.get(str(i),[]) for i in ids) for key in COSTS}
+    wars=Relation.query.filter(Relation.status=="war",Relation.left.in_(ids),Relation.right.in_(ids)).count()
+    pending=Mission.query.filter(Mission.status=="pending",Mission.kind.in_(("war","betray")),
+                                 Mission.sender.in_(ids),Mission.target.in_(ids)).count()
+    ready=all(v>=need for v in amounts.values())
+    return dict(need=need,amounts=amounts,costs=COSTS,wars=wars,pending=pending,
+                ready=ready,won=ready and not wars and not pending)
+
 MODES = ["Активная игра", "Свободное общение", "Праздничный перерыв",
          "Международный саммит", "Глобальное событие", "Финальная церемония"]
 ROLES = ["Дипломат", "Журналист", "Организатор", "Загадочный гость", "Праздничный ведущий"]
@@ -53,7 +70,7 @@ for category, lines in [
         "Мировая ёлка|Чем украсим главную площадь?|Гирляндами|Звёздами",
         "Глобальный праздник|Как открыть вечер?|Общим приветствием|Парадом флагов",
         "Фонд подарков|Что положить в мешок?|Открытки|Сюрпризы",
-        "Праздничный рекорд|Соберём 100% настроения?|Поддержать|Пригласить друзей",
+        "Энергосовет|Кому в первую очередь вернуть свет?|Больницам|Жилым кварталам",
         "Капсула времени|Что оставим в будущем?|Мечту|Семейную традицию"]) ]:
     for line in lines:
         title,body,*options=line.split("|")
@@ -66,7 +83,7 @@ for title,body,left,right,category in [
     ("Семейный архив","Как сохранить историю семьи?","Записать голоса","Собрать фотоальбом","Семья"),
     ("Мост поколений","Кто сегодня кого учит?","Младшие объясняют мем","Старшие показывают игру детства","Семья"),
     ("Первая традиция","Что стоит повторить через год?","Общее фото","Письмо в будущее","Семья"),
-    ("Общий свет","Один жетон можно оставить своей столице или передать на общую иллюминацию. Вклад добавит 3% настроения.","Оставить жетон","Зажечь общий свет","Выбор"),
+    ("Общий свет","Один жетон можно оставить своей столице или передать на общую иллюминацию. Решение откроет новые события.","Оставить жетон","Зажечь общий свет","Выбор"),
     ("Доверие","Если хотя бы половина проголосовавших доверится соседям, общая шкала получит 10%.","Довериться","Подождать","Выбор"),
     ("Свободное место","В поезде одно место. Кому его отдать?","Тому, кто ждал дольше","Тому, кому дальше ехать","Выбор"),
     ("Зимняя почта","Отправить виртуальный подарок случайному соседу? За каждый подарок сосед получит единицу товаров.","Пропустить","Отправить","Выбор"),
@@ -100,6 +117,13 @@ def read():
 
 
 def save(d):
+    if d["mode"]==5:
+        if "gridResult" not in d:
+            d["gridResult"]=grid(d)
+            say(d,"Энергосеть восстановлена. Страны заключили мир." if d["gridResult"]["won"]
+                else "Кризис не преодолён. Итоги саммита подведены.")
+    else:
+        d.pop("gridResult",None)
     row=db.session.get(Festival,1)
     if row:
         row.data=d
@@ -128,8 +152,6 @@ def reward(d,k,kind,amount=1):
 
 
 def illuminate(d,points):
-    if d["spirit"] < GOAL <= d["spirit"]+points:
-        say(d,"Общая победа! Мы собрали 60% настроения. Играем до церемонии.")
     d["spirit"]=min(100,d["spirit"]+points)
     for level,title in PERKS.items():
         if d["spirit"]>=level and level not in d["unlocked"]:
@@ -176,7 +198,7 @@ def finish(d):
                         dest.goods+=1
         if extra:
             illuminate(d,extra)
-            say(d,"Совместное решение • настроение +"+str(extra)+"%")
+            say(d,"Совместное решение принято")
     if d.get("auto", True) and not current_app.config.get("REHEARSAL"):
         responses=sum(counts)+len(e["approved"])
         if not responses:
@@ -230,7 +252,7 @@ def next_round(d):
 
 def begin(d,t):
     d.update(lobby=False,startAt=0,last=t,mode=0,quietUntil=0,remaining=d["interval"]*60,rounds=0,breakUntil=0)
-    say(d,"Саммит начался • добро пожаловать!")
+    say(d,"Кризис энергосети • согласуйте финансирование и поставки до финала")
     if not d["event"] and running(d,t):
         if d["queue"]:
             start(d,d["queue"].pop(0))
@@ -309,6 +331,7 @@ def heartbeat(world,startup=False):
 def honors(d):
     categories=[
         ("peace","Миротворец","Мирных договоров"),
+        ("grid","Архитектор энергосети","Взносов в восстановление"),
         (MISSIONS[3],"Щедрый сосед","Отправлений помощи"),
         (MISSIONS[0],"Дипломат","Принято договоров"),
         (MISSIONS[1],"Тайный Санта","Подарков"),

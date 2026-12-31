@@ -12,23 +12,47 @@ class Festival(db.Model):
     data = db.Column(db.JSON, nullable=False)
 
 
-COSTS = {"treasury": 1500, "goods": 15}
-
-
-def grid(d):
-    from models import Relation, Mission
-    if d["mode"]==5 and "gridResult" in d:
-        return d["gridResult"]
+def ranking(d):
+    from models import Relation
+    if "finalRanking" in d:
+        return d["finalRanking"]
     ids=[int(k) for k in d["people"]]
-    need=max(1,(len(ids)+2)//3)
-    paid=d.get("gridPaid",{})
-    amounts={key:sum(key in paid.get(str(i),[]) for i in ids) for key in COSTS}
-    wars=Relation.query.filter(Relation.status=="war",Relation.left.in_(ids),Relation.right.in_(ids)).count()
-    pending=Mission.query.filter(Mission.status=="pending",Mission.kind.in_(("war","betray")),
-                                 Mission.sender.in_(ids),Mission.target.in_(ids)).count()
-    ready=all(v>=need for v in amounts.values())
-    return dict(need=need,amounts=amounts,costs=COSTS,wars=wars,pending=pending,
-                ready=ready,won=ready and not wars and not pending)
+    partners={i:0 for i in ids}
+    for r in Relation.query.filter(Relation.left.in_(ids),Relation.right.in_(ids),
+                                   Relation.status.in_(("alliance","pact","pledge"))):
+        points=10 if r.status=="alliance" else 5
+        partners[r.left]+=points
+        partners[r.right]+=points
+    rows=[]
+    for s in State.query.filter(State.id.in_(ids)):
+        k=str(s.id)
+        record=d["people"][k].get("influence",{})
+        economy=4*s.factories+2*(s.roads+s.industry)+max(0,s.treasury-10000)//1000
+        diplomacy=sum(len(record.get(kind,[])) for kind in ("aid","peace"))*5
+        points=[economy,diplomacy,5*sum(s.tech.values()),partners[s.id],10*len(record.get("victory",[]))]
+        parts=[min(20,int(p)) for p in points]
+        rows.append(dict(id=k,name=s.name,parts=parts,total=sum(parts)))
+    rows.sort(key=lambda r:(-r["total"],r["name"]))
+    for i,r in enumerate(rows):
+        r["place"]=i+1 if not i or rows[i-1]["total"]!=r["total"] else rows[i-1]["place"]
+    return rows
+
+
+def credit(d,actor,other,kind):
+    p=d["people"].get(str(actor.id))
+    if not p or str(other.id) not in d["people"]:
+        return
+    seen=p.setdefault("influence",{}).setdefault(kind,[])
+    if other.id not in seen:
+        seen.append(other.id)
+
+
+def victory(winner,other):
+    d=read()
+    if d["enabled"] and "finalRanking" not in d:
+        credit(d,winner,other,"victory")
+        save(d)
+
 
 MODES = ["Активная игра", "Свободное общение", "Праздничный перерыв",
          "Международный саммит", "Глобальное событие", "Финальная церемония"]
@@ -117,13 +141,7 @@ def read():
 
 
 def save(d):
-    if d["mode"]==5:
-        if "gridResult" not in d:
-            d["gridResult"]=grid(d)
-            say(d,"Энергосеть восстановлена. Страны заключили мир." if d["gridResult"]["won"]
-                else "Кризис не преодолён. Итоги саммита подведены.")
-    else:
-        d.pop("gridResult",None)
+    d.pop("gridResult",None)
     row=db.session.get(Festival,1)
     if row:
         row.data=d
@@ -162,12 +180,16 @@ def illuminate(d,points):
             d["queue"].append(dict(TEMPLATES[{25:11,50:14,75:16,100:15}[level]],minutes=5))
 
 
-def diplomacy(s,kind,text):
+def diplomacy(s,kind,text,partner):
     row=db.session.get(Festival,1)
     if not row or not row.data["enabled"] or row.data["mode"]==5:
         return
     d=deepcopy(row.data)
     enroll(d,s)
+    if kind in ("aid","peace"):
+        credit(d,s,partner,kind)
+        if kind=="peace":
+            credit(d,partner,s,kind)
     reward(d,str(s.id),"peace" if kind=="peace" else MISSIONS[0 if kind=="accept" else 3],2)
     say(d,text)
     save(d)
@@ -213,8 +235,8 @@ def finish(d):
     if d.get("family") and d.get("auto",True) and d["mode"] in (0,3,4):
         d["rounds"]=d.get("rounds",0)+1
         if d["rounds"]>=7:
-            d["mode"]=5
-            say(d,"Семь раундов завершены • время награждения")
+            d["mode"]=1
+            say(d,"Семь раундов завершены • в полночь объявим мирового лидера")
         else:
             d.update(mode=2,breakUntil=now()+60*d.get("rest",22))
             say(d,"Перерыв • телефоны можно отложить")
@@ -252,7 +274,7 @@ def next_round(d):
 
 def begin(d,t):
     d.update(lobby=False,startAt=0,last=t,mode=0,quietUntil=0,remaining=d["interval"]*60,rounds=0,breakUntil=0)
-    say(d,"Кризис энергосети • согласуйте финансирование и поставки до финала")
+    say(d,"Мировое лидерство • наберите больше всех очков влияния к полуночи")
     if not d["event"] and running(d,t):
         if d["queue"]:
             start(d,d["queue"].pop(0))
@@ -261,7 +283,7 @@ def begin(d,t):
 
 
 def running(d,t):
-    return (d["enabled"] and not d.get("lobby") and d["mode"] in (0,3,4) and
+    return (d["enabled"] and "finalRanking" not in d and not d.get("lobby") and d["mode"] in (0,3,4) and
             (d["midnight"] or t<d["target"]-(15 if current_app.config.get("REHEARSAL") else 600)) and not (d["show"] and t<d["show"]+35))
 
 
@@ -275,7 +297,7 @@ def heartbeat(world,startup=False):
         return
     d=deepcopy(row.data)
     t=now()
-    if not current_app.config.get("REHEARSAL"):
+    if not current_app.config.get("REHEARSAL") and "finalRanking" not in d:
         for s in State.query.filter(State.region.is_not(None)):
             enroll(d,s)
     elapsed=0 if startup else max(0,t-d["last"])
@@ -298,6 +320,13 @@ def heartbeat(world,startup=False):
         d["mode"]=5
     if not d.get("lobby") and not d["midnight"] and t>=d["target"]:
         midnight(d,t)
+    if not d.get("lobby") and t>=d["target"] and "finalRanking" not in d:
+        finish(d)
+        d.update(mode=5,quietUntil=0,breakUntil=0)
+        d["finalRanking"]=ranking(d)
+        winners=[r["name"] for r in d["finalRanking"] if r["place"]==1]
+        if winners:
+            say(d,"Мировое лидерство • "+", ".join(winners))
     if running(d,t) and not startup:
         if d.get("auto",True) and (d.get("family") or not d["midnight"]):
             d["remaining"]=max(0,d["remaining"]-elapsed)
@@ -323,7 +352,7 @@ def heartbeat(world,startup=False):
                     item=dict(item,minutes=1)
                 start(d,item)
     sync(d,world,t)
-    if launched or startup or d["mode"]!=row.data["mode"] or elapsed>=1 or d["midnight"]!=row.data["midnight"] or len(d["people"])!=len(row.data["people"]):
+    if ("finalRanking" in d and "finalRanking" not in row.data) or launched or startup or d["mode"]!=row.data["mode"] or elapsed>=1 or d["midnight"]!=row.data["midnight"] or len(d["people"])!=len(row.data["people"]):
         d["last"]=t
         save(d)
 
@@ -331,7 +360,7 @@ def heartbeat(world,startup=False):
 def honors(d):
     categories=[
         ("peace","Миротворец","Мирных договоров"),
-        ("grid","Архитектор энергосети","Взносов в восстановление"),
+        
         (MISSIONS[3],"Щедрый сосед","Отправлений помощи"),
         (MISSIONS[0],"Дипломат","Принято договоров"),
         (MISSIONS[1],"Тайный Санта","Подарков"),

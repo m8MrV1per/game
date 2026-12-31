@@ -143,7 +143,13 @@ def deliver(event):
     if k == "attack":
         from services.military import battle
 
+        from services.winter import victory
+        before=b.territory
         publish(m.due, "Сражение · "+battle(a, b))
+        if b.territory<before:
+            victory(a,b)
+        else:
+            victory(b,a)
         return
     if k in ("alliance", "pact", "peace", "secret", "pledge"):
         r.proposal, r.proposer = k, a.id
@@ -204,7 +210,7 @@ def deliver(event):
     from game_time import DAY
     if k in ("accept","aid"):
         from services.winter import diplomacy
-        diplomacy(a,"peace" if peace else k,prefix+message)
+        diplomacy(a,"peace" if peace else k,prefix+message,b)
     record(m.due//DAY,k,a,prefix+message+(" · "+LABEL[r.status] if k=="accept" else ""))
     publish(
         m.due,

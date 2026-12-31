@@ -25,6 +25,10 @@ def test_program(app,clock):
             tick()
             assert db.session.get(GameWorld,1).game_us==before
             assert w.read()["event"]
+    assert w.read()["mode"]==1
+    assert not users[0].get("/winter/state").json["settled"]
+    clock[0]=int(w.read()["target"]*1000000)
+    tick()
     assert w.read()["mode"]==5
     assert len(users[0].get("/winter/state").json["awards"])==8
 
@@ -64,6 +68,7 @@ def test_conflict_notifications(app,clock):
     send(a,"accept",1,4)
     assert not c.get("/winter/state").json["relations"]
     assert "Война завершена" in c.get("/winter/notifications").json["items"][0]["body"]
+    assert [r["parts"][1] for r in a.get("/winter/state").json["ranking"]].count(5)==2
     send(a,"message",1,5)
     assert b.get("/winter/notifications").json["items"][0]["private"]
     assert all("hello" not in n["body"] for n in c.get("/winter/notifications").json["items"])
@@ -133,53 +138,73 @@ def test_private_treaty_and_public_promise(app,clock):
     assert "Обещание нарушено" in b.get("/winter/notifications").json["items"][0]["body"]
 
 
-def test_shared_goal_and_ceremony(app,clock):
+def test_leadership_midnight(app,clock):
+    from models import Relation
+    h=new(app,True)
+    command(h,"lobby",True)
+    a,b,c=[enter(app,i) for i in range(3)]
+    command(h,"begin")
+    def status():
+        return a.get("/winter/state").json
+    assert not status()["settled"]
+    assert a.post("/winter/play",json=dict(action="grid",resource="goods")).status_code==400
+    x,y,z=State.query.order_by(State.region).all()
+    x.factories=2
+    x.roads=1
+    x.treasury=12000
+    x.tech={"energy":2}
+    d=w.read()
+    w.credit(d,x,y,"aid")
+    w.credit(d,x,y,"aid")
+    w.credit(d,x,z,"peace")
+    w.credit(d,x,y,"victory")
+    w.credit(d,x,y,"victory")
+    w.save(d)
+    db.session.add(Relation(left=x.id,right=y.id,status="alliance"))
+    db.session.add(Relation(left=x.id,right=z.id,status="secret"))
+    db.session.commit()
+    assert status()["ranking"][0]["parts"]==[12,10,10,10,10]
+    command(h,"midnight")
+    assert not status()["settled"]
+    clock[0]=int(w.read()["target"]*1000000)
+    tick()
+    result=status()
+    assert result["settled"] and result["ranking"][0]["total"]==52
+    assert result["mode"]==5
+    command(h,"mode",0,code=409)
+    State.query.update({State.treasury:100000})
+    db.session.commit()
+    tick()
+    assert status()["ranking"]==result["ranking"]
+
+
+def test_leadership_tie(app,clock):
     h=new(app,True)
     command(h,"lobby",True)
     a,b=[enter(app,i) for i in range(2)]
     command(h,"begin")
-    assert "mission" not in a.get("/winter/state?view=summit").json["me"]
-    d=w.read()
-    w.illuminate(d,100)
-    assert not w.grid(d)["won"]
-    before=a.get("/winter/state?view=summit").json["resources"]
-    def contribute(c,key):
-        return c.post("/winter/play",json=dict(action="grid",resource=key)).status_code
-    assert contribute(a,"treasury")==200
-    assert contribute(a,"treasury")==409
-    assert contribute(b,"treasury")==409
-    assert contribute(b,"goods")==200
-    assert a.get("/winter/state?view=summit").json["resources"]["treasury"]==before["treasury"]-1500
-    d=w.read()
-    assert w.grid(d)["won"]
-    k=next(iter(d["people"]))
-    w.reward(d,k,"peace")
-    w.save(d)
-    db.session.commit()
-    command(h,"mode",5)
-    info=b.get("/winter/state").json
-    assert info["won"] and info["awards"][k]=="Миротворец"
-    assert "Мирных договоров" in info["reasons"][k]
+    command(h,"mode",2)
+    clock[0]=int(w.read()["target"]*1000000)
+    tick()
+    info=a.get("/winter/state").json
+    assert info["settled"] and [r["place"] for r in info["ranking"]]==[1,1]
 
 
-def test_grid_war_and_pause(app,clock):
+def test_leadership_actions(app,clock):
     h=new(app,True)
     command(h,"lobby",True)
-    players=[enter(app,i) for i in range(6)]
+    a,b,c=[enter(app,i) for i in range(3)]
     command(h,"begin")
-    def supply(i,key):
-        return players[i].post("/winter/play",json=dict(action="grid",resource=key)).status_code
-    command(h,"mode",2)
-    assert supply(0,"goods")==409
-    command(h,"mode",0)
-    for i,resource in enumerate(["goods","treasury","goods","treasury"]):
-        assert supply(i,resource)==200
-    assert w.grid(w.read())["won"]
-    a=players[0]
-    assert a.post("/api/actions/mission",json=dict(kind="war",body="",target=1,key="a"*32)).status_code==201
-    assert not a.get("/winter/state").json["won"]
-    clock[0]+=7000000
-    tick()
-    assert a.get("/winter/state").json["grid"]["wars"]==1
-    command(h,"mode",5)
-    assert not a.get("/winter/state").json["won"]
+    def send(kind,region,key):
+        r=a.post("/api/actions/mission",json=dict(kind=kind,body="",target=region,key=key*32))
+        assert r.status_code==201,r.data
+        clock[0]+=35000000 if kind=="attack" else 7000000
+        tick()
+    send("aid",2,"a")
+    send("aid",2,"b")
+    send("war",1,"c")
+    assert not any(r["parts"][4] for r in c.get("/winter/state").json["ranking"])
+    send("attack",1,"d")
+    table=c.get("/winter/state").json["ranking"]
+    assert sum(r["parts"][4] for r in table)==10
+    assert sum(r["parts"][1] for r in table)==5

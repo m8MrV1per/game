@@ -24,7 +24,7 @@ function setupEvening(){
 }
 function panelState(d){
  const live=d.enabled&&!d.lobby,ready=d.canPlay,done=d.mode===5;
- $('enable').disabled=false;
+ $('enable').disabled=!!d.settled&&!d.enabled;
  $('enable').textContent=d.enabled?'Отключить саммит':'Открыть сбор гостей';
  $('begin').hidden=$('scheduleBox').hidden=!d.lobby;
  $('cancelPlan').disabled=!d.startAt;
@@ -32,6 +32,8 @@ function panelState(d){
  $('countdown').hidden=!d.lobby;
  $('overview').textContent=!d.enabled?'Саммит выключен':d.modeName+(d.family&&live?' · раунд '+Math.min(7,d.rounds+(d.event?1:0))+' из 7':'');
  $('hint').textContent=!d.enabled?'Откройте сбор гостей, чтобы показать приглашения.':d.lobby?'Пригласите гостей. Начните вручную или назначьте время.':done?'Итоги готовы. Газета и капсула времени внизу страницы.':d.event?d.event.title+' · '+Math.ceil(d.event.left/60)+' мин':d.breakUntil?'Автоперерыв до '+new Date(d.breakUntil*1000).toLocaleTimeString('ru-RU'):!ready?'Игра приостановлена':!d.auto?'Ручной режим · выберите событие':d.midnight&&!d.family?'Выберите событие вручную':'Следующий раунд через '+Math.max(1,Math.ceil(d.remaining/60))+' мин';
+ if(d.settled)$('hint').textContent='Результаты зафиксированы · '+rankReport(d);
+ else if(d.rounds>=7&&d.mode===1)$('hint').textContent='Раунды завершены. Мирового лидера объявим в полночь.';
  $('programHelp').textContent=d.lobby?'Добавьте события в очередь до старта.':d.event?'Сначала завершите текущее событие или добавьте новое в очередь.':!ready?'Для запуска возобновите игру.':'Запустите событие сейчас или добавьте его в очередь.';
  for(const id of ['autoMode','role','screen','setInterval','queue','template','zone','midnight','issue','linkTV'])if($(id))$(id).disabled=!d.enabled;
  $('start').disabled=!ready||!!d.event;
@@ -44,7 +46,7 @@ function panelState(d){
   $('interval').value=d.family?d.rest:d.interval;$('interval').dataset.family=String(d.family)
  }
  for(const id of ['role','screen'])if(document.activeElement!==$(id))$(id).value=d[id];
- document.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=!live;b.setAttribute('aria-pressed',String(live&&+b.dataset.mode===d.mode))});
+ document.querySelectorAll('[data-mode]').forEach(b=>{b.disabled=!live||d.settled;b.setAttribute('aria-pressed',String(live&&+b.dataset.mode===d.mode))});
  document.querySelectorAll('[data-quiet]').forEach(b=>b.disabled=!live||done);
  document.querySelectorAll('[data-msg],[data-do]').forEach(b=>b.disabled=!d.enabled);
  document.querySelector('[data-do="next"]').disabled=!ready||!!d.event||!d.queue.length;
@@ -77,7 +79,7 @@ function mapTV(d){
  for(const n of fresh(news,knownNews,key))if(!n.text.startsWith('Добро пожаловать')&&n.text!==d.greeting&&!reports.some(r=>r.text===n.text))newsQueue.push(n.text);
  knownReports=reports.map(n=>n.id);knownNews=news.map(key);
  if(holder.hidden)return;
- const list=$('dispatches');list.replaceChildren(el('small',d.gameClock),el('h2','Вести мира'));
+ const list=$('dispatches');list.replaceChildren(el('small',d.gameClock),el('h2','Влияние стран'),el('p',rankReport(d)),el('small','Вести мира'));
  const names=d.people;
  for(const [a,b,r] of d.relations)if(names[a]&&names[b])list.append(el('p',({war:'⚔ Война',pledge:'Ненападение',alliance:'Союз',pact:'Договор',sanction:'Санкции'})[r]+' · '+names[a].name+' и '+names[b].name));
  for(const n of [...reports.slice(0,2),...news.slice(0,3)])list.append(el('p',n.text));

@@ -54,17 +54,9 @@ def options(r, actor):
     return result
 
 
-def ceasefire():
-    from services.winter import Festival
-    festival=db.session.get(Festival,1)
-    return bool(festival and festival.data["enabled"] and festival.data.get("truce",True))
-
-
 def dispatch(s, world, data):
     if not isinstance(data,dict):
         return {"error":"Неверный формат"},400
-    if data.get("kind") in ("war","attack") and ceasefire():
-        return {"error":"На саммите действует праздничное перемирие"},409
     if set(data) != {"target", "kind", "key", "body"}:
         return {"error": "Неверный формат"}, 400
     target, kind, key, body = (data[k] for k in ("target", "kind", "key", "body"))
@@ -131,7 +123,7 @@ def deliver(event):
     r = relation(a.id, b.id)
     k = m.kind
     prefix = f"{a.name} → {b.name} · "
-    if (k in ("war","attack") and ceasefire()) or k not in options(r, a.id) or (k == "attack" and a.forces < 10):
+    if k not in options(r, a.id) or (k == "attack" and a.forces < 10):
         if k == "attack":
             a.treasury += 300
         if k == "aid":
@@ -209,7 +201,6 @@ def desk(s):
     pending = {
         m.target: m for m in Mission.query.filter_by(sender=s.id, status="pending")
     }
-    truce=ceasefire()
     partners = []
     for b in State.query.filter(State.id != s.id, State.region.is_not(None)).order_by(
         State.region
@@ -225,7 +216,7 @@ def desk(s):
                 proposal=LABEL.get(r.proposal),
                 mine=r.proposer == s.id,
                 pending=LABEL[m.kind] + " · " + calendar(m.due) if m else None,
-                options=[k for k in options(r,s.id) if not truce or k not in ("war","attack")],
+                options=options(r, s.id),
             )
         )
     news = (

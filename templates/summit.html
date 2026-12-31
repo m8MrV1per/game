@@ -20,7 +20,7 @@
 <div id="replacement" hidden><small>СООБЩИТЕ КОД ЛИЧНО</small><h2 id="newPin"></h2><button id="closePin">Скрыть код</button></div></section>{% endif %}
 <section><small>ПРОВЕРКА ПЕРЕД СТАРТОМ</small><h2 id="guestCount"></h2><p id="ready"></p><div id="presence"></div>
 <div class="bar"><button id="autoMode">Автоведущий</button><button data-quiet="15">Тишина 15 мин</button><button data-quiet="30">30 мин</button><button data-quiet="60">60 мин</button><button data-quiet="-1">До отмены</button></div><p id="quietText"></p></section>
-<section><h2>Пульт ведущего</h2><button id="truce">Перемирие</button><p id="truceHelp"></p>
+<section><h2>Пульт ведущего</h2>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>
 {% if config.OWNER_CODES %}<p id="ownerStatus"></p><details><summary>Журнал входов</summary><div id="ownerLog"></div></details>{% elif session.admin %}<fieldset id="security"><legend>Доверенное устройство</legend>

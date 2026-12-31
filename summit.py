@@ -178,7 +178,7 @@ def state():
         data["regions"]={str(i):r for i,r in db.session.query(State.id,State.region) if r is not None}
         data["relations"]=[[str(r.left),str(r.right),r.status] for r in Relation.query.filter(Relation.status!="neutral")]
         data["reports"]=[dict(id=r.id,text=r.body) for r in Bulletin.query.filter_by(sender=None,recipient=None).order_by(Bulletin.id.desc()).limit(50)]
-    data.update(lobby=bool(d.get("lobby")),startAt=d.get("startAt",0),truce=d.get("truce",True),canPlay=w.running(d,w.now()))
+    data.update(lobby=bool(d.get("lobby")),startAt=d.get("startAt",0),canPlay=w.running(d,w.now()))
     if data["lobby"]:
         data["modeName"]="Сбор гостей"
     data.update(quietUntil=d.get("quietUntil",0),rehearsal=bool(current_app.config.get("REHEARSAL")))
@@ -391,10 +391,6 @@ def manage():
             require(d.get("lobby"))
             require(type(v)==int and (v==0 or t+2<v<=t+7*86400),400)
             d["startAt"]=v
-        elif a=="truce":
-            require(type(v)==bool,400)
-            d["truce"]=v
-            w.say(d,"Перемирие включено" if v else "Перемирие снято • открыта военная дипломатия")
         elif d.get("lobby") and a in ("mode","quiet","start","next","approve","award","mission","midnight"):
             abort(409)
         elif a=="rest":

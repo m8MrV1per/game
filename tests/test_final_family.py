@@ -57,8 +57,6 @@ def test_conflict_notifications(app,clock):
         assert r.status_code==status,r.data
         clock[0]+=7000000
         tick()
-    send(a,"war",1,1,409)
-    command(h,"truce",False)
     send(a,"war",1,2)
     assert a.get("/winter/state").json["relations"][0][2]=="war"
     assert "Объявлена война" in b.get("/winter/notifications").json["items"][0]["body"]

@@ -14,7 +14,6 @@ function setupEvening(){
   run('schedule',t)
  };
  $('cancelPlan').onclick=()=>run('schedule',0);
- $('truce').onclick=()=>{if(!data.truce||confirm('Разрешить игровую войну и сражения?'))run('truce',!data.truce)};
  $('resetGame').onclick=async()=>{
   if(confirm('Удалить все регистрации и прогресс этой партии? Будет создана резервная копия.')&&prompt('Для подтверждения напишите СБРОС')==='СБРОС'){
    if(await run('reset','СБРОС'))location.replace('/admin/')
@@ -34,9 +33,7 @@ function panelState(d){
  $('overview').textContent=!d.enabled?'Саммит выключен':d.modeName+(d.family&&live?' · раунд '+Math.min(7,d.rounds+(d.event?1:0))+' из 7':'');
  $('hint').textContent=!d.enabled?'Откройте сбор гостей, чтобы показать приглашения.':d.lobby?'Пригласите гостей. Начните вручную или назначьте время.':done?'Итоги готовы. Газета и капсула времени внизу страницы.':d.event?d.event.title+' · '+Math.ceil(d.event.left/60)+' мин':d.breakUntil?'Автоперерыв до '+new Date(d.breakUntil*1000).toLocaleTimeString('ru-RU'):!ready?'Игра приостановлена':!d.auto?'Ручной режим · выберите событие':d.midnight&&!d.family?'Выберите событие вручную':'Следующий раунд через '+Math.max(1,Math.ceil(d.remaining/60))+' мин';
  $('programHelp').textContent=d.lobby?'Добавьте события в очередь до старта.':d.event?'Сначала завершите текущее событие или добавьте новое в очередь.':!ready?'Для запуска возобновите игру.':'Запустите событие сейчас или добавьте его в очередь.';
- $('truce').textContent=d.truce?'Снять перемирие':'Включить перемирие';
- $('truceHelp').textContent=d.truce?'Перемирие действует. Война и атаки недоступны.':'Объявление войны и сражения разрешены в активной игре.';
- for(const id of ['autoMode','truce','role','screen','setInterval','queue','template','zone','midnight','issue','linkTV'])if($(id))$(id).disabled=!d.enabled;
+ for(const id of ['autoMode','role','screen','setInterval','queue','template','zone','midnight','issue','linkTV'])if($(id))$(id).disabled=!d.enabled;
  $('start').disabled=!ready||!!d.event;
  $('stopEvent').disabled=!d.event||d.lobby;
  $('zone').disabled=!d.enabled||d.midnight;

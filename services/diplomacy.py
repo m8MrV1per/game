@@ -54,10 +54,16 @@ def options(r, actor):
     return result
 
 
-def dispatch(s, world, data):
+def ceasefire():
     from services.winter import Festival
     festival=db.session.get(Festival,1)
-    if festival and festival.data["enabled"] and data.get("kind") in ("war","attack"):
+    return bool(festival and festival.data["enabled"] and festival.data.get("truce",True))
+
+
+def dispatch(s, world, data):
+    if not isinstance(data,dict):
+        return {"error":"Неверный формат"},400
+    if data.get("kind") in ("war","attack") and ceasefire():
         return {"error":"На саммите действует праздничное перемирие"},409
     if set(data) != {"target", "kind", "key", "body"}:
         return {"error": "Неверный формат"}, 400
@@ -125,7 +131,7 @@ def deliver(event):
     r = relation(a.id, b.id)
     k = m.kind
     prefix = f"{a.name} → {b.name} · "
-    if k not in options(r, a.id) or (k == "attack" and a.forces < 10):
+    if (k in ("war","attack") and ceasefire()) or k not in options(r, a.id) or (k == "attack" and a.forces < 10):
         if k == "attack":
             a.treasury += 300
         if k == "aid":
@@ -140,12 +146,13 @@ def deliver(event):
     if k == "attack":
         from services.military import battle
 
-        publish(m.due, battle(a, b))
+        publish(m.due, "Сражение · "+battle(a, b))
         return
     if k in ("alliance", "pact", "peace"):
         r.proposal, r.proposer = k, a.id
         publish(m.due, prefix + "Предложение · " + LABEL[k], a.id, b.id)
         return
+    peace=k=="accept" and r.proposal=="peace"
     if k in ("accept", "decline"):
         if k == "accept":
             r.status = "neutral" if r.proposal == "peace" else r.proposal
@@ -171,7 +178,7 @@ def deliver(event):
         if mem["phase"] != "defeated":
             manager.submit(context(mem, State.query.all(), m.due // DAY))
     message = {
-        "accept": "Договор принят",
+        "accept": "Война завершена" if peace else "Договор принят",
         "decline": "Предложение отклонено",
         "reset": "Отношения изменились",
         "war": "Объявлена война",
@@ -202,6 +209,7 @@ def desk(s):
     pending = {
         m.target: m for m in Mission.query.filter_by(sender=s.id, status="pending")
     }
+    truce=ceasefire()
     partners = []
     for b in State.query.filter(State.id != s.id, State.region.is_not(None)).order_by(
         State.region
@@ -217,7 +225,7 @@ def desk(s):
                 proposal=LABEL.get(r.proposal),
                 mine=r.proposer == s.id,
                 pending=LABEL[m.kind] + " · " + calendar(m.due) if m else None,
-                options=options(r, s.id),
+                options=[k for k in options(r,s.id) if not truce or k not in ("war","attack")],
             )
         )
     news = (

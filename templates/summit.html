@@ -4,10 +4,15 @@
 <body data-kind="{{kind}}" data-token="{{session.csrf}}" data-host="{{1 if manager else 0}}">
 {% if kind=="display" %}<canvas id="village"></canvas><div id="welcome" hidden></div>{% endif %}<canvas id="sky"></canvas>
 <header><b>✧ WORLD <i>2027</i></b><span id="clock"></span><button id="fx">Снег ✓</button><button id="audio">Звук выкл.</button></header>
-<main>{% if kind=="host" and (session.admin or config.OWNER_CODES) and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="alert" role="status"></div>
+<main>{% if kind=="host" and (session.admin or config.OWNER_CODES) and manager %}<div class="bar">{% include "organizer.html" %}</div>{% endif %}<div id="connection" role="status">Подключение…</div><div id="alert" role="status"></div>
 {% if kind=="host" and manager %}
-<div class="bar"><button id="enable">Включить саммит</button><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button>{% if not session.admin and not config.OWNER_CODES %}<a href="/display" target="_blank">ТВ ↗</a>{% endif %}</div>
-{% if not config.DEMO %}<section><small>РЕГИСТРАЦИЯ · ПО ОДНОМУ ГОСТЮ</small>
+<section id="dashboard"><small id="gameTime"></small><h2 id="overview">Получаем состояние…</h2><p id="hint"></p>
+<div class="bar"><button id="enable" disabled>Открыть сбор гостей</button><button id="begin" hidden>Начать игру сейчас</button></div>
+<div id="scheduleBox" hidden><label>Старт по времени вашего устройства<input id="startTime" type="datetime-local"></label><button id="plan">Назначить старт</button><button id="cancelPlan">Отменить таймер</button></div>
+<p id="countdown"></p>
+<div class="bar"><button data-mode="2">Ⅱ Перерыв</button><button data-mode="0">▶ Продолжить</button><button id="stopEvent">Завершить событие</button>{% if not session.admin and not config.OWNER_CODES %}<a href="/display" target="_blank">ТВ ↗</a>{% endif %}</div>
+<nav id="shortcuts">{% if not config.DEMO %}<a href="#joinDesk">Гости</a>{% endif %}<a href="#program">События</a><a href="#delegates">Страны</a><a href="#messages">Объявить</a><a href="#screens">ТВ и полночь</a></nav></section>
+{% if not config.DEMO %}<section id="joinDesk"><small>РЕГИСТРАЦИЯ · ПО ОДНОМУ ГОСТЮ</small>
 <h2>Приглашение на телевизоре</h2>
 <details><summary>Подключить отдельный телевизор по Wi-Fi</summary><p>На телевизоре откройте /display по адресу из окна сервера. Введите здесь 6 знаков с его экрана. Для HDMI этот шаг не нужен.</p><input id="tvCode" maxlength="6" placeholder="Код экрана"><button id="linkTV">Подключить экран</button></details>
 <p id="ticketBox" role="status"></p><input id="ticketName" maxlength="24" placeholder="Название страны"><button id="issue">Показать QR на ТВ</button><button id="hideQR">Убрать QR</button>
@@ -15,7 +20,7 @@
 <div id="replacement" hidden><small>СООБЩИТЕ КОД ЛИЧНО</small><h2 id="newPin"></h2><button id="closePin">Скрыть код</button></div></section>{% endif %}
 <section><small>ПРОВЕРКА ПЕРЕД СТАРТОМ</small><h2 id="guestCount"></h2><p id="ready"></p><div id="presence"></div>
 <div class="bar"><button id="autoMode">Автоведущий</button><button data-quiet="15">Тишина 15 мин</button><button data-quiet="30">30 мин</button><button data-quiet="60">60 мин</button><button data-quiet="-1">До отмены</button></div><p id="quietText"></p></section>
-<section><h2>Пульт ведущего</h2><div id="overview"></div>
+<section><h2>Пульт ведущего</h2><button id="truce">Перемирие</button><p id="truceHelp"></p>
 <div class="bar">{% for name in modes %}<button data-mode="{{loop.index0}}">{{name}}</button>{% endfor %}</div>
 <p>Во время свободного общения и перерыва часы мира и задания приостановлены. Все задания добровольны.</p>
 {% if config.OWNER_CODES %}<p id="ownerStatus"></p><details><summary>Журнал входов</summary><div id="ownerLog"></div></details>{% elif session.admin %}<fieldset id="security"><legend>Доверенное устройство</legend>
@@ -27,37 +32,39 @@
 <p>Подтверждайте только свой телефон. При смене браузера или IP потребуется повторная привязка. Выход на ПК не отключает телефон.</p>
 <form method="post" action="/admin/logout" id="lockAll"><input type="hidden" name="csrf" value="{{ session.csrf }}"><input type="hidden" name="all_devices" value="yes"><button>Завершить все сеансы организатора</button></form>
 <details><summary>Журнал доступа за этот запуск</summary><div id="audit"></div></details></fieldset>{% endif %}</section>
-<section><h2>Программа вечера</h2>
+<section id="program"><h2>Программа вечера</h2><p id="programHelp"></p>
 <select id="template"><option value="-1">Своё событие</option>{% for e in templates %}<option value="{{loop.index0}}" {% if loop.first %}selected{% endif %}>{{e.category}} · {{e.title}}</option>{% endfor %}</select>
 <div id="custom" hidden><input id="title" placeholder="Название"><input id="body" placeholder="Добровольное безопасное задание или вопрос">
 <label><input id="room" type="checkbox"> В комнате</label><input id="first" placeholder="Первый вариант"><input id="second" placeholder="Второй вариант">
 <p>Только доброжелательные задания без унижения, личных провокаций, опасных испытаний и алкоголя.</p></div>
-<label>Длительность, мин <input id="minutes" type="number" value="5" min="1" max="90"></label>
+<label>Длительность, мин <input id="minutes" type="number" value="7" min="1" max="90"></label>
 <button id="start">Запустить</button><button id="queue">В очередь</button><button data-do="next">Следующее</button>
-<div id="lineup"></div><label>Интервал, мин <input id="interval" type="number" value="25"></label><button id="setInterval">Применить</button></section>
-<section><h2>Делегации и секретные миссии</h2><div id="members"></div></section>
+<div id="lineup"></div><label>Перерыв между раундами, мин <input id="interval" type="number" value="22"></label><button id="setInterval">Применить</button></section>
+<section id="delegates"><h2>Делегации и секретные миссии</h2><div id="members"></div></section>
 <section><h2>Тайный Санта</h2><p id="santa"></p>
 <button data-santa="active">Распределить после сбора гостей</button><button data-santa="closed">Закрыть приём</button><button data-santa="revealed">Раскрыть подарки</button></section>
-<section><h2>АРГО · соведущий</h2><select id="role">{% for r in roles %}<option value="{{loop.index0}}">{{r}}</option>{% endfor %}</select>
+<section id="messages"><h2>Объявления и ИИ · АРГО</h2><select id="role">{% for r in roles %}<option value="{{loop.index0}}">{{r}}</option>{% endfor %}</select>
 <button data-do="draft">Подготовить текст</button><p id="draft"></p><button id="copy">В редактор</button>
 <textarea id="message" maxlength="350" placeholder="Текст перед публикацией"></textarea>
-<button data-msg="publish">В новости</button><button data-msg="announcement">Объявление</button><button data-msg="greeting">Сохранить поздравление</button></section>
-<section><h2>Телевизор и полночь</h2><select id="screen"><option value="auto">Автоматически</option><option value="event">Событие</option><option value="news">Новости</option><option value="people">Достижения</option><option value="qr">Подключение</option></select>
+<button data-msg="publish">В новости</button><button data-msg="announcement">Объявление</button><button data-do="clear-message">Убрать объявление</button><button data-msg="greeting">Сохранить поздравление</button></section>
+<section id="screens"><h2>Телевизор и полночь</h2><select id="screen"><option value="auto">Автоматически</option><option value="event">Событие</option><option value="news">Новости</option><option value="people">Достижения</option><option value="qr">Подключение</option></select>
 <p id="greet"></p><label>Смещение от UTC в минутах <input type="number" id="offset"></label><button id="zone">Установить для 01.01.2027</button>
-<button data-do="test">Репетиция · 10 секунд</button><button id="midnight">Настоящая полночь</button></section>
+<button data-do="test">Репетиция · 10 секунд</button><button id="midnight">Поздравить сейчас</button></section>
+<details id="danger"><summary>Управление сохранением</summary><p>Удалятся участники, страны, договоры, события и результаты. Перед сбросом игра создаст резервную копию. Пароль организатора сохранится.</p><button id="resetGame">Начать игру заново</button></details>
 {% elif kind=="host" %}<section id="pairing">Для доступа с телефона отсканируйте личный QR через «Подключить телефон ведущего» на компьютере организатора.</section>
 {% elif kind=="summit" %}
 <section id="join" hidden><small>ПЕРВЫЙ ВХОД</small><h2>Дождитесь своего QR на телевизоре</h2><p>Когда ведущий назовёт вашу страну, отсканируйте её QR камерой телефона.</p>
 <form id="back"><h2>Уже играли?</h2><input id="pin" inputmode="numeric" type="password" maxlength="8" pattern="[0-9]{8}" placeholder="8 цифр" required><button>Вернуться по коду</button></form>
 <p>Забыли код? Попросите ведущего выдать новый для вашей страны.</p></section>
 <section id="personal" hidden><small>ВАШ ЛИЧНЫЙ КОД ДЛЯ ПОВТОРНОГО ВХОДА</small><h1 id="digits"></h1><p>Запишите код или сделайте снимок экрана. После закрытия он исчезнет.</p><button id="saved">Я сохранил код</button></section>
-<section id="guest" hidden><div id="identity"></div><button id="teach">Как играть?</button><p id="lesson"></p><div id="mission"></div>
+<section id="guest" hidden><div id="identity"></div><button id="teach">Как играть?</button><p id="lesson"></p><div id="mission"></div><a href="/">Карта и дипломатия →</a><details id="talk"><summary>Дипломатия</summary><select id="partner"></select><div id="choices"></div></details>
 <details id="letter"><summary>Капсула времени · по желанию</summary><p>Пожелание с названием страны увидят все в финале и в газете. До финала его можно изменить или удалить.</p>
 <textarea id="wish" maxlength="220" placeholder="Что пожелаем друг другу на следующий год?"></textarea>
 <button id="share">Сохранить для публикации</button><button id="erase">Удалить</button><p id="wishState"></p></details>
 <div id="gift" hidden><p id="recipient"></p><select id="card">{% for c in cards %}<option>{{c}}</option>{% endfor %}</select><input id="note" placeholder="Поздравление" maxlength="120"><label>Товары <input id="goods" type="number" value="0" min="0" max="10"></label><button id="send">Подарить</button></div></section>
 {% endif %}
+<div id="waiting" hidden></div>{% if kind=="display" %}<section id="atlasTV" hidden><canvas id="islandsTV" width="1400" height="800"></canvas><div id="dispatches"></div></section><div id="headline" hidden></div>{% endif %}
 <div id="stage"></div><div id="info"></div>
 <section id="paperTools" hidden><button id="printPaper">Газета · печать / PDF</button><button id="saveLetters">Скачать капсулу времени</button></section>
 <footer><a href="/">К карте мира</a> <button id="export" hidden>Скачать итоги</button></footer></main>
-<article id="paper"></article>{% if kind=="display" %}<script src="/static/three.min.js"></script><script src="/static/village.js"></script>{% endif %}<div id="final" hidden></div><script src="/static/winter.js"></script></body></html>
+<article id="paper"></article>{% if kind=="display" %}<script src="/static/three.min.js"></script><script src="/static/village.js"></script>{% endif %}<div id="final" hidden></div>{% if kind=="summit" %}<link rel="stylesheet" href="/static/alerts.css"><script defer src="/static/alerts.js"></script>{% endif %}<script src="/static/evening.js"></script><script src="/static/winter.js"></script></body></html>

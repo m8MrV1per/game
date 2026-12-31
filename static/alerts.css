@@ -1,0 +1,5 @@
+#inbox2027{position:fixed;right:12px;bottom:12px;max-width:min(370px,92vw);font:16px/1.35 "Segoe UI",sans-serif;z-index:60;color:white;text-align:right}
+#inbox2027[hidden],#inbox2027 [hidden]{display:none!important}
+#inbox2027 button{display:block;margin:4px 0 4px auto;max-width:100%;border:1px solid #e8c874;color:#ffe9ac;border-radius:16px;padding:10px 16px;background:#102441;overflow-wrap:anywhere}
+#inbox2027 div{max-height:42vh;overflow:auto;background:#091831f7;padding:12px;border-radius:16px;text-align:left;overflow-wrap:anywhere}
+body[data-kind=summit] footer{padding-bottom:80px}

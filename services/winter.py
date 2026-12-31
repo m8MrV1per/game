@@ -184,6 +184,14 @@ def finish(d):
         say(d,e["title"]+" • Лидирует "+winner)
     else:
         say(d,"Завершено • "+e["title"])
+    if d.get("family") and d.get("auto",True) and d["mode"] in (0,3,4):
+        d["rounds"]=d.get("rounds",0)+1
+        if d["rounds"]>=7:
+            d["mode"]=5
+            say(d,"Семь раундов завершены • время награждения")
+        else:
+            d.update(mode=2,breakUntil=now()+60*d.get("rest",22))
+            say(d,"Перерыв • телефоны можно отложить")
     e["status"]="Завершено"
     d["history"].insert(0,e)
     d["event"]=None
@@ -209,8 +217,24 @@ def midnight(d,t):
     say(d,d["greeting"])
 
 
+def next_round(d):
+    order=[30,33,31,34,5,36,32,35,15,37,0,19]
+    item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=7)
+    start(d,item)
+
+
+def begin(d,t):
+    d.update(lobby=False,startAt=0,last=t,mode=0,quietUntil=0,remaining=d["interval"]*60,rounds=0,breakUntil=0)
+    say(d,"Саммит начался • добро пожаловать!")
+    if not d["event"] and running(d,t):
+        if d["queue"]:
+            start(d,d["queue"].pop(0))
+        elif d.get("auto",True):
+            start(d,dict(TEMPLATES[30],minutes=7))
+
+
 def running(d,t):
-    return (d["enabled"] and d["mode"] in (0,3,4) and
+    return (d["enabled"] and not d.get("lobby") and d["mode"] in (0,3,4) and
             (d["midnight"] or t<d["target"]-(15 if current_app.config.get("REHEARSAL") else 600)) and not (d["show"] and t<d["show"]+35))
 
 
@@ -229,18 +253,27 @@ def heartbeat(world,startup=False):
             enroll(d,s)
     elapsed=0 if startup else max(0,t-d["last"])
     rehearsal=current_app.config.get("REHEARSAL")
+    launched=bool(d.get("lobby") and d.get("startAt") and t>=d["startAt"])
+    if launched:
+        begin(d,t)
+        elapsed=0
     if d.get("quietUntil",0)>0 and t>=d["quietUntil"]:
         d.update(mode=0,quietUntil=0)
         elapsed=0
         d["last"]=t
+    if d.get("breakUntil") and t>=d["breakUntil"] and d["mode"]==2:
+        d.update(mode=0,breakUntil=0,remaining=0)
+        elapsed=0
+        if running(d,t) and d.get("auto",True) and not d["event"]:
+            next_round(d)
     if rehearsal and t>=d["target"]+60 and d["mode"]!=5:
         finish(d)
         d["mode"]=5
-    if not d["midnight"] and t>=d["target"] and d["mode"]!=5:
+    if not d.get("lobby") and not d["midnight"] and t>=d["target"]:
         midnight(d,t)
     if running(d,t) and not startup:
-        if d.get("auto",True):
-            d["remaining"]-=elapsed
+        if d.get("auto",True) and (d.get("family") or not d["midnight"]):
+            d["remaining"]=max(0,d["remaining"]-elapsed)
         if d["event"]:
             event=d["event"]
             if rehearsal and event["options"]:
@@ -251,19 +284,19 @@ def heartbeat(world,startup=False):
             d["event"]["left"]-=elapsed
             if d["event"]["left"]<=0:
                 finish(d)
-        if d.get("auto",True) and not d["event"] and d["remaining"]<=0 and not d["midnight"]:
+        if running(d,t) and d.get("auto",True) and not d["event"] and d["remaining"]<=0 and (not d["midnight"] or d.get("family")):
             order=[30,33,31,34,5,36,32,35,15,37,0,19]
             if not rehearsal and len(d["people"])<2:
                 d["remaining"]=120
-            elif not rehearsal and d["target"]-t<900:
+            elif not rehearsal and not d["midnight"] and d["target"]-t<900:
                 d["remaining"]=600
             else:
-                item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=5)
+                item=d["queue"].pop(0) if d["queue"] else dict(TEMPLATES[order[d["sequence"]%len(order)]],minutes=7 if d.get("family") else 5)
                 if rehearsal:
                     item=dict(item,minutes=1)
                 start(d,item)
     sync(d,world,t)
-    if startup or d["mode"]!=row.data["mode"] or elapsed>=1 or d["midnight"]!=row.data["midnight"] or len(d["people"])!=len(row.data["people"]):
+    if launched or startup or d["mode"]!=row.data["mode"] or elapsed>=1 or d["midnight"]!=row.data["midnight"] or len(d["people"])!=len(row.data["people"]):
         d["last"]=t
         save(d)
 

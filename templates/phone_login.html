@@ -3,13 +3,17 @@
 <body><main><section><small>WORLD 2027 · ОРГАНИЗАТОР</small>
 {% if urls %}
 <h1>Вход с телефона</h1>
-<p>Подключитесь к той же сети и откройте страницу на телефоне. Данные для входа вводите только там.</p>
+<p>Подключитесь к той же сети и откройте страницу на телефоне. Для входа нужен пароль организатора.</p>
 {% for url in urls %}<img src="/winter/qr?organizer=1&amp;i={{loop.index0}}" alt="Адрес входа"><p>{{url}}/admin/</p>{% endfor %}
 <a href="/display">Открыть телевизор</a>
 {% elif local %}
 <h1>Подключите компьютер к домашней сети</h1><p>Обновите страницу после подключения.</p>
-{% else %}
+{% endif %}
+{% if not local or config.OWNER_PASSWORD %}
+{% if local %}<details {% if error or request.args.get("expired") %}open{% endif %}><summary>Войти на этом компьютере</summary>{% endif %}
 <h1>Личный вход</h1>
+{% if request.args.get("expired") %}<p>Сессия обновлена. Введите пароль ещё раз в этой вкладке.</p>{% endif %}
+{% if session.player_id %}<p>После входа в пульт для возврата к стране понадобится ваш код участника.</p>{% endif %}
 <p>{% if config.OWNER_PASSWORD %}Введите личный пароль организатора.{% else %}Введите одну свободную строку из личной карточки.{% endif %} Срок доступа в этом браузере — 12 часов.</p>
 <form action="/admin/" method="post" autocomplete="off">
 <input type="hidden" name="csrf" value="{{ session.csrf }}">
@@ -18,4 +22,4 @@
 <button>Открыть пульт</button></form>
 {% if error %}<p role="alert">{% if config.OWNER_PASSWORD %}Неверный пароль.{% else %}Код не принят или уже использован.{% endif %}</p>{% endif %}
 <p>Не вводите здесь пароль телефона или код из СМС. Вход с другого устройства отключит прежний телефон.</p>
-{% endif %}</section></main></body></html>
+{% if local %}</details>{% endif %}{% endif %}</section></main></body></html>

@@ -27,6 +27,9 @@ def protect():
         if request.method=="POST":
             token=request.headers.get("X-CSRF") or request.form.get("csrf","")
             if not token or not secrets.compare_digest(token.encode(),session.get("csrf","").encode()):
+                current_app.logger.warning("Rejected stale organizer form from %s",request.remote_addr)
+                if request.endpoint=="admin.login":
+                    return redirect("/admin/?expired=1",303)
                 abort(403)
         if request.endpoint=="admin.login":
             if request.method=="GET":
@@ -176,6 +179,9 @@ def command(action):
         def toggle(world):
             d=winter.read()
             if d["enabled"]:
+                if d.get("lobby") or d["mode"]==5:
+                    abort(409)
+                d.update(quietUntil=0,breakUntil=0)
                 d["mode"]=2 if action=="pause" else 0
                 winter.sync(d,world,winter.now())
                 winter.save(d)

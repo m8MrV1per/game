@@ -69,10 +69,17 @@ def settle(start, end):
     states = State.query.order_by(State.id).all()
     if not states:
         return
+    from services.winter import read
+    season=read()
+    family=season["enabled"] and season.get("family")
     history = {s.id: list(s.ledger) for s in states}
     for day in range(start + 1, end + 1):
         for s in states:
             rows = history[s.id]
+            if family:
+                s.food=max(120,s.food)
+                s.goods=max(60,s.goods)
+                s.treasury=max(1000,s.treasury)
             f = forecast(s)
             s.food = max(0, s.food + f["harvest"] - f["food_need"])
             s.goods = max(0, s.goods + f["output"] - f["goods_need"])

@@ -96,6 +96,8 @@ def create_app(settings=None):
                 abort(403)
             if request.path.startswith("/winter/"):
                 device.limit("winter",120)
+        if session.get("player_id") and session.get("epoch","")!=app.extensions.get("epoch",""):
+            session.clear()
         if session.get("admin"):
             if request.remote_addr not in ("127.0.0.1","::1"):
                 abort(403)
@@ -124,6 +126,9 @@ def create_app(settings=None):
 
         backup_local(Path(app.instance_path) / "game.db")
         migrate(app.config["CLOCK"]())
+        from services import winter
+        app.extensions["epoch"]=winter.read().get("epoch","")
+        db.session.remove()
     return app
 
 

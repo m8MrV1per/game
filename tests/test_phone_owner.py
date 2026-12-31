@@ -49,7 +49,8 @@ def test_repeat_password(settings,tmp_path):
     settings.update(OWNER_CODES=[generate_password_hash(password)],OWNER_PASSWORD=True,OWNER_HOME=tmp_path)
     app=create_app(settings)
     pc=phone(app,"127.0.0.1")
-    assert pc.post("/admin/",data={"owner_code":password}).status_code==403
+    assert pc.post("/admin/",data={"owner_code":password}).status_code==302
+    assert pc.get("/admin/state").status_code==200
     a=phone(app)
     b=phone(app,"192.0.2.78")
     assert a.post("/admin/",data={"owner_code":"incorrect password"}).status_code==403

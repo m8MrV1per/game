@@ -169,6 +169,18 @@ def state():
     data={k:d[k] for k in ("enabled","mode","spirit","target","test","show","greeting",
          "announcement","screen","midnight","santa","unlocked","sequence")}
     data.update(now=w.now(),urls=addresses(),modeName=w.MODES[d["mode"]],news=d["news"][:12])
+    from models import Relation, Bulletin
+    from game_time import calendar
+    data.update(gameClock=calendar(db.session.get(GameWorld,1).game_us),epoch=d.get("epoch",""),
+        rest=d.get("rest",22),breakUntil=d.get("breakUntil",0),rounds=d.get("rounds",0),
+        family=d.get("family",False),ai=getattr(current_app.extensions.get("advisor"),"status","Автономно"))
+    if role=="display":
+        data["regions"]={str(i):r for i,r in db.session.query(State.id,State.region) if r is not None}
+        data["relations"]=[[str(r.left),str(r.right),r.status] for r in Relation.query.filter(Relation.status!="neutral")]
+        data["reports"]=[dict(id=r.id,text=r.body) for r in Bulletin.query.filter_by(sender=None,recipient=None).order_by(Bulletin.id.desc()).limit(50)]
+    data.update(lobby=bool(d.get("lobby")),startAt=d.get("startAt",0),truce=d.get("truce",True),canPlay=w.running(d,w.now()))
+    if data["lobby"]:
+        data["modeName"]="Сбор гостей"
     data.update(quietUntil=d.get("quietUntil",0),rehearsal=bool(current_app.config.get("REHEARSAL")))
     data["people"]={k:{f:p[f] for f in ("name","flag","color","stars","badges")} for k,p in d["people"].items()}
     if role=="display" or admin:
@@ -305,6 +317,7 @@ def draft(d):
     app.extensions["draft"]=fallback
     if not app.config.get("OLLAMA_URL"):
         return
+    generation=app.extensions.get("epoch")
     app.extensions["writing"]=True
     def worker():
         try:
@@ -313,7 +326,7 @@ def draft(d):
             req=Request(app.config["OLLAMA_URL"]+"/api/generate",json.dumps(payload).encode(),{"Content-Type":"application/json"})
             with build_opener(ProxyHandler({})).open(req,timeout=40) as response:
                 value=json.load(response)["response"]
-                if isinstance(value,str) and 0<len(value.strip())<=350:
+                if generation==app.extensions.get("epoch") and isinstance(value,str) and 0<len(value.strip())<=350:
                     app.extensions["draft"]=value.strip()
         except Exception:
             pass
@@ -340,36 +353,72 @@ def manage():
         else:
             device.revoke()
         return {"ok":True}
+    if a=="reset":
+        require(v=="СБРОС" and not current_app.config.get("DEMO"),400)
+        return reset_evening(b.get("epoch"))
     if a=="draft":
         draft(w.read())
         return {"ok":True}
     def command(world):
         d=w.read()
+        require(b.get("epoch",d.get("epoch",""))==d.get("epoch",""))
         t=w.now()
-        if a=="enable":
+        if a in ("enable","lobby"):
+            if a=="lobby":
+                require(v is True)
             require(type(v)==bool and v!=d["enabled"])
             if v:
-                if d.get("mode")==5:
-                    d["mode"]=0
+                d.update(lobby=a=="lobby",startAt=0,quietUntil=0,mode=0)
+                if a=="lobby":
+                    d.update(family=True,breakUntil=0,rounds=0)
                 d["prior"]=world.paused
                 d["last"]=t
                 for s in State.query.filter(State.region.is_not(None)).limit(current_app.config.get("GUESTS",6) if current_app.config.get("REHEARSAL") else None):
                     w.enroll(d,s)
                 w.say(d,"Делегации собираются на саммит")
+            if not v:
+                w.finish(d)
+                d.update(mode=0,breakUntil=0)
             d["enabled"]=v
+            if not v:
+                d.update(lobby=False,startAt=0,quietUntil=0,test=0)
         elif not d["enabled"]:
             abort(409)
+        elif a=="begin":
+            require(d.get("lobby"))
+            w.begin(d,t)
+        elif a=="schedule":
+            require(d.get("lobby"))
+            require(type(v)==int and (v==0 or t+2<v<=t+7*86400),400)
+            d["startAt"]=v
+        elif a=="truce":
+            require(type(v)==bool,400)
+            d["truce"]=v
+            w.say(d,"Перемирие включено" if v else "Перемирие снято • открыта военная дипломатия")
+        elif d.get("lobby") and a in ("mode","quiet","start","next","approve","award","mission","midnight"):
+            abort(409)
+        elif a=="rest":
+            d["rest"]=number(v,15,25)
+            if d.get("breakUntil"):
+                d["breakUntil"]=t+60*v
         elif a=="auto":
             require(type(v)==bool,400)
             d["auto"]=v
+            if not v:
+                d["breakUntil"]=0
         elif a=="quiet":
             require(v in (15,30,60,-1) and d["mode"]!=5)
-            d.update(mode=2,quietUntil=t+60*v if v>0 else -1)
+            d.update(mode=2,breakUntil=0,quietUntil=t+60*v if v>0 else -1)
         elif a=="mode":
-            d["quietUntil"]=0
+            auto_break=d.get("breakUntil")
+            d.update(quietUntil=0,breakUntil=0)
             d["mode"]=number(v,0,5)
+            if auto_break and v==0 and d.get("auto") and not d["event"] and w.running(d,t):
+                w.next_round(d)
             if v==5:
                 w.finish(d)
+        elif a=="clear-message":
+            d["announcement"]=""
         elif a=="screen":
             require(v in ("auto","news","people","event","qr"))
             d["screen"]=v
@@ -453,7 +502,7 @@ def manage():
         w.sync(d,world,t)
         w.save(d)
     tick(command)
-    if a=="enable":
+    if a in ("enable","lobby") or (a=="mode" and v==5):
         current_app.extensions.pop("guest_ticket",None)
     return {"ok":True}
 
@@ -596,3 +645,52 @@ def return_guest():
         require(s and str(s.id) in d["people"],403)
         identify(p.id)
     return {"ok":True}
+
+
+@summit.get("/winter/notifications")
+def notifications():
+    from models import Bulletin
+    s=country()
+    if not s:
+        return {"items":[]}
+    d=w.read()
+    rows=Bulletin.query.filter(
+        ((Bulletin.sender.is_(None)) & (Bulletin.recipient.is_(None))) |
+        (Bulletin.recipient==s.id)
+    ).order_by(Bulletin.id.desc()).limit(30).all()
+    from services.diplomacy import desk
+    info=desk(s) if request.args.get("desk")=="1" else {}
+    return dict(player=s.id,partners=info.get("partners",[]),labels=info.get("labels",{}),muted=bool(d["enabled"] and d.get("quietUntil")),
+                items=[dict(id=r.id,body=r.body,private=r.recipient is not None) for r in rows],
+                news=d["news"][:12] if d["enabled"] else [])
+
+
+def reset_evening(previous):
+    from database import transaction
+    from services.control import backup,Rules
+    from services.intelligence import initial
+    from models import Intelligence
+    epoch=secrets.token_hex(16)
+    app=current_app.extensions
+    with _ticket_lock:
+        with transaction():
+            require(previous==w.read().get("epoch",""))
+            name=backup()
+            for table in reversed(db.metadata.sorted_tables):
+                if table is not Rules.__table__:
+                    db.session.execute(table.delete())
+            db.session.expunge_all()
+            db.session.add(GameWorld(id=1,name="World Simulation",anchor_us=current_app.config["CLOCK"](),paused=True))
+            db.session.add(Intelligence(id=1,memory=initial()))
+            d=w.fresh()
+            d.update(epoch=epoch,enabled=True,lobby=True,family=True,prior=False,last=w.now())
+            db.session.add(w.Festival(id=1,data=d))
+        app["epoch"]=epoch
+        for key in ("guest_ticket","draft","winter_seen","pin_attempts"):
+            app.pop(key,None)
+        if app.get("advisor"):
+            app["advisor"].reset()
+        clients,lock=app["presence"]
+        with lock:
+            clients.clear()
+    return {"ok":True,"backup":name}

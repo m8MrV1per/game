@@ -57,17 +57,28 @@ class Manager:
     def __init__(self, url, stop):
         self.url = url
         self.stop = stop
+        self.generation=0
         self.jobs = Queue(maxsize=1)
         self.results = Queue(maxsize=1)
         self.last = -1000
         self.status = "Ожидание"
         Thread(target=self.run, daemon=True).start()
 
+    def reset(self):
+        self.generation+=1
+        self.last=-1000
+        self.status="Ожидание"
+        self.take()
+        try:
+            self.jobs.get_nowait()
+        except Empty:
+            pass
+
     def submit(self, context):
         if monotonic() - self.last < 45:
             return
         try:
-            self.jobs.put_nowait(context)
+            self.jobs.put_nowait((self.generation,context))
             self.last = monotonic()
         except Full:
             pass
@@ -81,13 +92,15 @@ class Manager:
     def run(self):
         while not self.stop.is_set():
             try:
-                ctx = self.jobs.get(timeout=1)
+                generation,ctx = self.jobs.get(timeout=1)
             except Empty:
                 continue
             self.status = "Расчёт"
             for attempt in range(2):
                 try:
                     choice = ask(ctx, self.url)
+                    if generation!=self.generation:
+                        break
                     self.take()
                     self.results.put_nowait((ctx["day"], ctx["phase"], choice))
                     self.status = "Ответ получен · " + choice

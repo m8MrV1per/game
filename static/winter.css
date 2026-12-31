@@ -42,3 +42,32 @@ body[data-kind=display] #info[hidden]{display:none}
 #confirmDevice:not([hidden]){display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #devicePin{width:12em;letter-spacing:.1em}
 #audit{max-height:210px;overflow:auto}
+
+body[data-kind=host] main>.bar{position:static}
+#dashboard,#shortcuts,#presence{scroll-margin:20px}
+#shortcuts{display:flex;flex-wrap:wrap;gap:12px;margin:15px 0}
+#shortcuts a,#guest>a{padding:.65rem;background:#253955;border-radius:12px;display:inline-block}
+#connection{font-size:.9rem;color:#99e5d6}
+#dashboard button,#guest button,#event button{min-height:48px}
+button[aria-pressed=true],#begin{background:#96f4d0;color:#0a1a34}
+#danger{margin:2rem 0;border:1px solid #e8ab77;padding:12px;border-radius:14px}
+#waiting{font-size:1.35em;text-align:center;padding:12px;background:#102441ef;color:#f8d389}
+#atlasTV{display:grid;grid-template-columns: 2fr 1fr;gap:1vw;align-items:center;background:#081729e8;font-size:clamp(15px,1.45vw,40px);margin:8px 0}
+#dispatches{max-height:43vh;overflow:auto}
+#islandsTV{width:100%;background:center/100% 100% url(/static/relief.jpg);border-radius:16px}
+#headline{position:fixed;inset:0;display:grid;place-content:center;background:radial-gradient(ellipse,#163f59f7,#081324fc);font:600 clamp(28px,4vw,112px)/1.25 Georgia;text-align:center;padding:8vw;z-index:6;color:#ffdd91;animation:arrival .45s ease-out;overflow-wrap:anywhere;pointer-events:none}
+#final{z-index:9}
+#alert:not(:empty){position:fixed;bottom:1rem;left:5%;right:5%;top:auto;z-index:10}
+#startTime,select,input,textarea{max-width:100%;min-width:0}
+body [hidden]{display:none!important}
+@media(max-width:600px){body[data-kind=host] main{padding:10px}body[data-kind=host] section{padding:13px}body[data-kind=host] button{min-height:44px}#choices{display:flex;flex-wrap:wrap;gap:6px}}
+
+body[data-kind=host] summary{font-size:1.12em;color:#ffe1a3;padding:10px 0;cursor:pointer}
+#dashboard{border:1px solid #dcb96788}
+#dashboard .bar{margin:.5rem 0}
+#enable:not(:disabled),#begin{font-weight:700}
+body[data-kind=display] main:has(#atlasTV:not([hidden])){padding-right:16px}
+body[data-kind=display] main:has(#atlasTV:not([hidden])) #info>.tile:last-child{position:static;width:auto}
+body[data-kind=display] main:has(#atlasTV:not([hidden])) #info img{max-width:210px}
+body[data-kind=display] #atlasTV{max-height:53vh;overflow:hidden}
+body[data-kind=display] #islandsTV{max-height:48vh;object-fit:contain;background-size:contain;background-repeat:no-repeat}

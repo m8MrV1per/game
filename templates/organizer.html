@@ -2,4 +2,4 @@
 {% if kind == "host" %}<strong>✦ Саммит</strong><a href="/admin/?tab=world">Мир и игроки</a>
 {% else %}<a href="/admin/">✦ Саммит</a><strong>Мир и игроки</strong>{% endif %}
 <a href="/display" target="_blank" rel="noopener">Телевизор ↗</a>
-<form action="/admin/logout" method="post"><input id="csrf" type="hidden" name="csrf" value="{{ session.csrf }}"><button>{{ 'Отключить телефон' if config.OWNER_CODES else 'Выйти на ПК' }}</button></form>
+<form id="exitOrganizer" action="/admin/logout" method="post"><input id="csrf" type="hidden" name="csrf" value="{{ session.csrf }}"><button>{{ 'Отключить телефон' if config.OWNER_CODES else 'Выйти на ПК' }}</button></form>

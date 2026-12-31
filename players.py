@@ -41,7 +41,7 @@ def csrf():
 
 def identify(player_id):
     session.clear()
-    session.update(player_id=player_id, csrf=secrets.token_hex())
+    session.update(player_id=player_id, epoch=current_app.extensions.get("epoch",""), csrf=secrets.token_hex())
     session.permanent = True
 
 

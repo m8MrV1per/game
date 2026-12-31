@@ -4,10 +4,11 @@ const el=(tag,txt='',cls='')=>{let e=document.createElement(tag);e.className=cls
 function button(txt,fn){const b=el('button',txt);b.onclick=fn;return b}
 function alertUser(t){$('alert').textContent=t;clearTimeout(alertTimer);alertTimer=setTimeout(()=>$('alert').textContent='',4300)}
 async function post(path,body){
- if(busy){await new Promise(r=>setTimeout(r,90));return post(path,body)}
+ if(busy){alertUser("Дождитесь выполнения предыдущего действия");return}
  busy=true;
  try{
   const r=await fetch('/winter/'+path,{method:'POST',headers:{'Content-Type':'application/json','X-CSRF':document.body.dataset.token},body:JSON.stringify(body)});
+  if(r.status===403&&admin){location.replace('/admin/');return}
   if(!r.ok)throw Error(r.status===429?'Слишком много попыток. Подождите минуту.':
    path==='pair'?'QR больше не действует. Откройте новый QR на компьютере в браузере без входа игрока.':
    body.action==='confirm-device'?'Проверьте код. После трёх ошибок нужен новый QR.':
@@ -37,15 +38,17 @@ async function post(path,body){
    $('newPin').textContent=data.people[body.id].name+' · '+(await r.json()).pin;
    $('replacement').hidden=false;$('replacement').scrollIntoView({block:'center'});
   }
+  if(body.action==='reset'){const v=await r.json();alertUser('Копия сохранена · '+v.backup)}
+  if(body.action==='schedule')alertUser(body.value?'Старт назначен':'Таймер отменён');
   last='';await refresh();return true;
  }catch(e){alertUser(e.message)}finally{busy=false}
 }
-const act=(action,value,extra={})=>post('manage',{action,value,...extra});
+const act=(action,value,extra={})=>data&&post('manage',{action,value,epoch:data.epoch,...extra});
 const line=(name,...controls)=>{const row=el('div','','row');row.append(el('span',name),...controls);return row};
 if(admin){
  $('autoMode').onclick=()=>act('auto',!data.auto);
  document.querySelectorAll('[data-quiet]').forEach(b=>b.onclick=()=>act('quiet',+b.dataset.quiet));
- $('enable').onclick=()=>act('enable',!data.enabled);
+ setupEvening();
  $('stopEvent').onclick=()=>act('end',data.event?.id);
  document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{if(+b.dataset.mode!==5||confirm('Завершить вечер и показать результаты?'))act('mode',+b.dataset.mode)});
  document.querySelectorAll('[data-do]').forEach(b=>b.onclick=()=>act(b.dataset.do));
@@ -56,9 +59,9 @@ if(admin){
  $('role').onchange=()=>act('role',+$('role').value);
  $('screen').onchange=()=>act('screen',$('screen').value);
  $('zone').onclick=()=>act('clock',+$('offset').value);
- $('setInterval').onclick=()=>act('interval',+$('interval').value);
+ $('setInterval').onclick=()=>act(data.family?'rest':'interval',+$('interval').value);
  $('copy').onclick=()=>$('message').value=$('draft').textContent;
- $('midnight').onclick=()=>{if(confirm('Выдать всем подарки сейчас? Это действие однократное.'))act('midnight')};
+ $('midnight').onclick=()=>{if(confirm('Запустить настоящее новогоднее поздравление и вручить награды сейчас? Это действие однократное.'))act('midnight')};
  if($('lockAll'))$('lockAll').onsubmit=()=>confirm('Отключить телефон и выйти на компьютере? Игра гостей продолжится.');
  if($('revoke')){
   $('revoke').onclick=()=>{if(confirm('Отключить телефон и отменить ожидающие подключения?'))act('revoke')};
@@ -127,8 +130,8 @@ function hostUI(d){
    $('ticketName').value=names.find(n=>n!==d.invite?.name&&!Object.values(d.people).some(p=>p.name===n))||'';
   }
  }
- $('enable').textContent=d.enabled?'Отключить сезон':'Включить саммит';
- $('overview').textContent=d.modeName+' · '+Object.keys(d.people).length+' стран · '+(d.event?.title||'Следующее через '+Math.ceil(d.remaining/60)+' мин');
+
+
  $('stopEvent').disabled=!d.event;
  $('draft').textContent=d.draft;
  $('greet').textContent=d.greeting;
@@ -149,7 +152,10 @@ function paint(d,slide){
  if(d.quietUntil&&window.speechSynthesis)window.speechSynthesis.cancel();
  $('paperTools').hidden=!d.enabled||d.mode!==5||tv;
  if(tv)showTown(d);
- if(admin)hostUI(d);
+ if(admin){hostUI(d);panelState(d)}
+ if(tv)mapTV(d);
+ if($('talk'))$('talk').hidden=!d.canPlay;
+ if(!d.enabled)$('waiting').hidden=true;
  first=false;
  if(!d.enabled){
    $('export').hidden=true;
@@ -170,7 +176,7 @@ function paint(d,slide){
     $('recipient').textContent='Подготовьте подарок для страны '+p.recipient;
    }
  }
- document.body.classList.toggle('important',tv&&d.mode===4&&!!d.event);
+ document.body.classList.toggle('important',tv&&d.mode===4&&!!d.event&&d.canPlay&&!d.invite);
  const stage=$('stage'),info=$('info');stage.replaceChildren();info.replaceChildren();
  if(tv&&d.invite){
   $('welcome').hidden=true;
@@ -185,20 +191,21 @@ function paint(d,slide){
  if(d.enabled&&!d.midnight&&!d.rehearsal&&d.target-d.now<=300)stage.append(el('h1','До полуночи меньше пяти минут. Встречаем Новый год вместе!'));
  if(d.announcement)stage.append(el('h2',d.announcement));
  const event=d.event,show=!tv||d.screen==='event'||d.screen==='auto'||d.mode===4;
- if(d.mode===2||d.mode===1||(!d.rehearsal&&!d.midnight&&d.target-d.now<=600))stage.append(el('h1','Время для общения. Телефоны можно отложить.'));
+ if(d.lobby)stage.append(el('h2','Сбор гостей · '+Object.keys(d.people).length+' стран'));
+ else if(!d.canPlay&&d.mode!==5)stage.append(el('h1','Время для общения. Телефоны можно отложить.'));
  else if(event&&show){
   const card=el('section');card.id='event';
   card.append(el('small',event.category+' · '+Math.ceil(event.left/60)+' мин'),el('h1',event.title),el('p',event.body));
   event.options.forEach((v,i)=>{
    const label=event.hidden?v:v+' · '+event.counts[i];
-   if(p&&p.vote==null&&(d.midnight||d.target-d.now>600))card.append(button(label,()=>post('play',{action:'vote',option:i,id:event.id})));
+   if(p&&p.vote==null&&d.canPlay)card.append(button(label,()=>post('play',{action:'vote',option:i,id:event.id})));
    else card.append(el('p',(p?.vote===i?'✓ ':'')+label));
   });
   card.append(el('small',event.options.length?'Один голос от страны · +1 ★':'Добровольно · ведущий подтверждает · +3 ★'));
   stage.append(card);
  }
  const box=el('div','','tile');
- if(tv&&d.mode===5){
+ if(tv&&d.mode===5&&!d.tvPin){
   const entries=Object.entries(d.awards);
   if(entries.length){
    const [key,title]=entries[Math.floor(d.now/5)%entries.length];
@@ -246,17 +253,21 @@ $('export').onclick=()=>{
  const a=el('a');a.href=URL.createObjectURL(new Blob(['WORLD 2027\nНастроение '+data.spirit+'%\n'+$('info').firstChild.innerText],{type:'text/plain;charset=utf-8'}));a.download='World-2027.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000);
 };
 async function refresh(){
- if(pending||$('pairing'))return;
+ if(pending||$('pairing')||document.hidden)return;
  pending=true;
  try{
-  const r=await fetch('/winter/state?view='+kind+(tv&&sound?'&sound=1':''));
-  if(r.status===403&&admin){location.replace('/admin/');return}
+  const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),8000);
+  const r=await fetch('/winter/state?view='+kind+(tv&&sound?'&sound=1':''),{signal:ctl.signal}).finally(()=>clearTimeout(timeout));
+  if(r.status===403&&admin){clearInterval(poll);location.replace('/admin/');return}
   if(!r.ok)throw Error();
-  data=await r.json();delta=data.now*1000-Date.now();
+  const updated=await r.json();
+  if(data?.epoch!==undefined&&updated.epoch!==undefined&&updated.epoch!==data.epoch){location.reload();return}
+  data=updated;failures=0;$('connection').textContent='● Подключено';
+  delta=data.now*1000-Date.now();
   const slide=data.mode===5?Math.floor(data.now/5):Math.floor(data.now/12)%3;
-  const signature=(data.target-data.now<600?'close':'far')+(data.target-data.now<300?'soon':'')+JSON.stringify(data,(k,v)=>k==='now'?null:k==='left'||k==='remaining'?Math.ceil(v/60):v)+(tv?slide:'');
+  const signature=(data.quietUntil>0?Math.ceil((data.quietUntil-data.now)/60):'')+(data.target-data.now<600?'close':'far')+(data.target-data.now<300?'soon':'')+JSON.stringify(data,(k,v)=>k==='now'||k==='gameClock'?null:k==='left'||k==='remaining'?Math.ceil(v/60):v)+(tv?slide:'');
   if(signature!==last){paint(data,slide);last=signature}
- }catch{alertUser('Восстанавливаем связь…')}finally{pending=false}
+ }catch(e){failures++;$('connection').textContent=failures>2?'Нет связи с сервером':'Восстановление соединения…';console.warn(e)}finally{pending=false}
 }
 let animation=!matchMedia('(prefers-reduced-motion: reduce)').matches&&localStorage.getItem('snow')!=='off',sound,spoken=0,party=false;
 function effects(){$('fx').textContent=animation?'Эффекты ✓':'Эффекты выкл.';document.body.classList.toggle('quiet',!animation)}
@@ -273,12 +284,13 @@ function burst(){
 }
 setInterval(()=>{
  const d=data,final=$('final');
+ if(d)tickClock(d,(Date.now()+delta)/1000);
  if(!d?.enabled){final.hidden=true;party=false;return}
  const t=(Date.now()+delta)/1000;
  const target=d.test&&t<d.test+22?d.test:d.show||d.target;
  const left=Math.ceil(target-t);
  party=left<=0&&left> -22;
- const focus=left<=10&&left> -22;
+ const focus=!admin&&left<=10&&left> -22;
  final.hidden=!focus;
  if(focus){
   const tag=left>0?String(left):'2027';
@@ -357,4 +369,6 @@ $('saveLetters').onclick=()=>{
  const link=el('a'),content=['КАПСУЛА ВРЕМЕНИ · 2027','Откройте вместе 31 декабря 2027 года',...data.capsule.map(n=>n.name+'\n'+n.text)].join('\n\n');
  link.href=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));link.download='World-2027-Capsule.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000)
 };
-refresh();setInterval(refresh,1000);
+let failures=0;
+const poll=setInterval(refresh,1500);
+document.addEventListener('visibilitychange',refresh);window.addEventListener('online',refresh);refresh();

@@ -21,6 +21,10 @@ def tick(command=None, startup=False):
         settings = rules()
         if startup:
             settings.speed = 1
+        from services.winter import Festival
+        festival=db.session.get(Festival,1)
+        if startup and festival and festival.data["enabled"]:
+            world.anchor_us=now
         advance(world, now, settings.speed)
         process(world, before)
         if world.game_us // DAY > before:

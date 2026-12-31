@@ -19,7 +19,7 @@ def local():
 
 def authorize(code):
     device.limit("owner",5)
-    if local() or session.get("player_id"):
+    if not current_app.config.get("OWNER_PASSWORD") and (local() or session.get("player_id")):
         abort(403)
     hashes=current_app.config["OWNER_CODES"]
     reusable=current_app.config.get("OWNER_PASSWORD")
